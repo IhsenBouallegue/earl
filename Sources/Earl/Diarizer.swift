@@ -28,57 +28,12 @@ extension PyannoteSeparator {
     init() { self.init(modelsDir: Prefs.speakerModelsDir) }
 }
 
-/// Download state of the speaker model, shared by Settings and processing.
-@MainActor
-final class SpeakerModel: ObservableObject {
-    static let shared = SpeakerModel()
-
-    @Published private(set) var installedBytes: Int64?
-    @Published private(set) var progress: Double?
-    @Published private(set) var error: String?
-
-    private var task: Task<Void, Never>?
-
-    init() { refresh() }
-
-    func refresh() {
-        let diarizer = Diarizer()
-        installedBytes = diarizer.isInstalled ? diarizer.installedBytes : nil
-    }
-
-    func download() {
-        guard task == nil else { return }
-        error = nil
-        progress = 0
-        task = Task {
-            do {
-                try await Diarizer().download { p in
-                    Task { @MainActor in if self.progress != nil { self.progress = p } }
-                }
-            } catch {
-                if !Task.isCancelled { self.error = "Download failed: \(error.localizedDescription)" }
-            }
-            progress = nil
-            task = nil
-            refresh()
-        }
-    }
-
-    func cancel() {
-        task?.cancel()
-    }
-
-    func delete() {
-        try? FileManager.default.trashItem(at: Diarizer().repoDir, resultingItemURL: nil)
-        refresh()
-    }
-}
-
 /// The Speakers card under the hood.
 struct SpeakerSettings: View {
     @AppStorage(Prefs.Key.separateSpeakers, store: Prefs.defaults) private var separate = true
     @AppStorage(Prefs.Key.separateMicSpeakers, store: Prefs.defaults) private var separateMic = false
-    @ObservedObject private var model = SpeakerModel.shared
+    @ObservedObject private var downloads = ModelDownloads.shared
+    private var model: ModelSlot { downloads.slot(FluidModel.speakers) }
 
     var body: some View {
         Card(title: "Speakers",

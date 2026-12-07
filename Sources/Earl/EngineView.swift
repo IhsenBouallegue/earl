@@ -16,7 +16,8 @@ struct EngineView: View {
     @AppStorage(Prefs.Key.textOnly, store: Prefs.defaults) private var textOnly = false // P-1
     @AppStorage(Prefs.Key.whisperModel, store: Prefs.defaults) private var whisperModel = Prefs.defaultWhisperModel
     @AppStorage(Prefs.Key.transcriptionEngine, store: Prefs.defaults) private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
-    @ObservedObject private var parakeet = ParakeetModel.shared
+    @ObservedObject private var downloads = ModelDownloads.shared
+    private var parakeet: ModelSlot { downloads.slot(FluidModel.parakeet) }
     @AppStorage(Prefs.Key.language, store: Prefs.defaults) private var language = Prefs.defaultLanguage
     @AppStorage(Prefs.Key.summariesEnabled, store: Prefs.defaults) private var summariesEnabled = true
     @AppStorage(Prefs.Key.llmURL, store: Prefs.defaults) private var llmURL = Prefs.defaultLLMURL

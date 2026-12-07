@@ -549,7 +549,7 @@ final class OnboardingModel: ObservableObject {
         let files = [Self.turbo, WhisperModelOption.vad].filter { option in
             !fm.fileExists(atPath: option == Self.turbo ? Prefs.whisperModel : option.path)
         }
-        let speakers = SpeakerModel.shared, live = LiveSpeakerModelState.shared
+        let speakers = ModelDownloads.shared.slot(FluidModel.speakers), live = ModelDownloads.shared.slot(FluidModel.liveSpeakers)
         let needSpeakers = !Diarizer().isInstalled, needLive = !LiveSpeakerModel.isInstalled
 
         return StepDownload(bytes: neededBytes, start: { report in

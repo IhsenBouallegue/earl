@@ -3,6 +3,8 @@ import EarlAudio
 import EarlLLM
 import AppKit
 import AVFoundation
+import Combine
+import EarlStages
 import CoreGraphics
 import Foundation
 
@@ -37,12 +39,12 @@ final class Engine: ObservableObject {
     @Published private(set) var audioBytes: Int64 = 0
     @Published private(set) var meetingCount = 0
 
-    /// Active model downloads: file name -> progress 0...1.
-    @Published private(set) var downloads: [String: Double] = [:]
+    /// Active model downloads: file name -> progress 0...1 (E-1: kept by ModelDownloads).
+    var downloads: [String: Double] { ModelDownloads.shared.progress }
     @Published var downloadError: String?
     /// D-3: why a download failed, by file, so each card (and onboarding step)
     /// shows only its own file's failure.
-    @Published private(set) var downloadFailures: [String: String] = [:]
+    var downloadFailures: [String: String] { ModelDownloads.shared.errors }
 
     /// Result of the Test button.
     @Published private(set) var testOutput = ""
@@ -50,7 +52,12 @@ final class Engine: ObservableObject {
     @Published private(set) var testRunning = false
     @Published private(set) var testError: String?
 
-    private var downloaders: [String: Downloader] = [:]
+    private var forwarding: AnyCancellable?
+
+    /// Views watching Engine redraw when a download moves.
+    init() {
+        forwarding = ModelDownloads.shared.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
 
     var selectedModel: LLMModel? { server.models.first { $0.id == notesModel } }
 
@@ -145,7 +152,7 @@ final class Engine: ObservableObject {
     }
 
     /// U-0: a download in progress, for snapshots.
-    func showDemoDownload(file: String, progress: Double) { downloads[file] = progress }
+    func showDemoDownload(file: String, progress: Double) { ModelDownloads.shared.show(file, progress: progress) }
 
     // MARK: - Setup (D-2)
 
@@ -265,28 +272,15 @@ final class Engine: ObservableObject {
     func download(_ model: BuiltInModel) { download(ModelFile(model)) }
 
     private func download(_ item: ModelFile) {
-        guard downloaders[item.file] == nil else { return }
         downloadError = nil
-        downloadFailures[item.file] = nil
-        downloads[item.file] = 0
-        let downloader = Downloader(url: item.url, destination: item.destination, expectedSHA256: item.sha256) { [weak self] progress in
-            Task { @MainActor in self?.downloads[item.file] = progress }
-        } completion: { [weak self] error in
-            Task { @MainActor in
-                guard let self else { return }
-                self.downloads[item.file] = nil
-                self.downloaders[item.file] = nil
-                if let error {
-                    let message = "Download of \(item.name) failed: \(error.localizedDescription)"
-                    self.downloadError = message
-                    self.downloadFailures[item.file] = message
-                }
-                self.refreshLocal()
-                if error == nil, BuiltInModel.matching(sha256: item.sha256) != nil { await self.refreshNotesBackend() }
+        ModelDownloads.shared.download(item) { [weak self] error in
+            guard let self else { return }
+            if let error, !(error is CancellationError) {
+                self.downloadError = "Download of \(item.name) failed: \(error.localizedDescription)"
             }
+            self.refreshLocal()
+            if error == nil, BuiltInModel.matching(sha256: item.sha256) != nil { Task { await self.refreshNotesBackend() } }
         }
-        downloaders[item.file] = downloader
-        downloader.start()
     }
 
     /// D-2: install a model file the user already has (from a colleague or a drive), matched by checksum:
@@ -303,7 +297,7 @@ final class Engine: ObservableObject {
                 self.downloadError = "That file isn't one of Earl's models."
                 return
             }
-            guard self.downloaders[item.file] == nil else {
+            guard !ModelDownloads.shared.isBusy(item.file) else {
                 self.downloadError = "Earl is already downloading this file."
                 return
             }
@@ -313,12 +307,12 @@ final class Engine: ObservableObject {
                 self.downloadError = refusal
                 return
             }
-            self.downloads[item.file] = 1
+            ModelDownloads.shared.show(item.file, progress: 1)
             let failure: String? = await Task.detached {
                 do { try ModelFiles.install(from: url, to: item.destination, sha256: item.sha256); return nil }
                 catch { return error.localizedDescription }
             }.value
-            self.downloads[item.file] = nil
+            ModelDownloads.shared.show(item.file, progress: nil)
             if let failure {
                 self.downloadError = "Couldn't add \(item.name): \(failure)"
             } else if let option = WhisperModelOption.matching(sha256: hash),
@@ -350,20 +344,16 @@ final class Engine: ObservableObject {
         (WhisperModelOption.all + [.vad]).lazy.compactMap { self.downloadFailures[$0.file] }.first
     }
 
-    private func cancelDownload(file: String) {
-        downloaders[file]?.cancel()
-        downloaders[file] = nil
-        downloads[file] = nil
-    }
+    private func cancelDownload(file: String) { ModelDownloads.shared.cancel(file) }
 
     func deleteModel(_ option: WhisperModelOption) {
-        try? FileManager.default.trashItem(at: URL(fileURLWithPath: option.path), resultingItemURL: nil)
+        ModelDownloads.shared.delete(ModelFile(option))
         installedModels[option.file] = nil
     }
 
     /// D-3: the built-in note writer to the Trash; notes then need LM Studio, Ollama or a new download.
     func deleteModel(_ model: BuiltInModel) async {
-        try? FileManager.default.trashItem(at: model.path, resultingItemURL: nil)
+        ModelDownloads.shared.delete(ModelFile(model))
         builtInInstalled[model.file] = nil
         // Its server holds the deleted file in memory: stop it now unless a
         // meeting is being processed (then the idle stop does it later).
@@ -373,7 +363,50 @@ final class Engine: ObservableObject {
     }
 }
 
-/// Downloads one file with progress reporting.
+/// E-1: a Whisper file or the built-in note writer, downloaded with its checksum checked.
+extension Engine.ModelFile: DownloadableModel {
+    var id: String { file }
+    var location: URL { destination }
+    var isInstalled: Bool { FileManager.default.fileExists(atPath: destination.path) }
+    var installedBytes: Int64? {
+        (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value
+    }
+
+    func download(progress: @escaping @Sendable (Double) -> Void) async throws {
+        let running = RunningDownload()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+                let downloader = Downloader(url: url, destination: destination, expectedSHA256: sha256, onProgress: progress) { error in
+                    if let error { done.resume(throwing: error) } else { done.resume() }
+                }
+                running.start(downloader)
+            }
+        } onCancel: {
+            running.cancel()
+        }
+    }
+}
+
+/// The downloader behind a task, so cancelling the task stops it (even before it started).
+final class RunningDownload: @unchecked Sendable {
+    private let lock = NSLock()
+    private var downloader: Downloader?
+    private var cancelled = false
+
+    func start(_ d: Downloader) {
+        lock.lock(); downloader = d; let stop = cancelled; lock.unlock()
+        d.start()
+        if stop { d.cancel() }
+    }
+
+    func cancel() {
+        lock.lock(); cancelled = true; let d = downloader; lock.unlock()
+        d?.cancel()
+    }
+}
+
+/// Downloads one file with progress reporting. `completion` runs exactly once,
+/// with the error (a cancelled download's too) or nil.
 final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let url: URL
     private let destination: URL
@@ -381,6 +414,8 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
     private let onProgress: (Double) -> Void
     private let completion: (Error?) -> Void
     private var session: URLSession?
+    private let lock = NSLock()
+    private var finished = false
 
     init(url: URL, destination: URL, expectedSHA256: String?, onProgress: @escaping (Double) -> Void, completion: @escaping (Error?) -> Void) {
         self.url = url
@@ -400,6 +435,11 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
         session?.invalidateAndCancel()
     }
 
+    private func finish(_ error: Error?) {
+        lock.lock(); let first = !finished; finished = true; lock.unlock()
+        if first { completion(error) }
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard totalBytesExpectedToWrite > 0 else { return }
@@ -409,7 +449,7 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
-            completion(PipelineError.message("HTTP \(status)"))
+            finish(PipelineError.message("HTTP \(status)"))
             session.finishTasksAndInvalidate()
             return
         }
@@ -422,16 +462,14 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
                                                     withIntermediateDirectories: true)
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: location, to: destination)
-            completion(nil)
+            finish(nil)
         } catch {
-            completion(error)
+            finish(error)
         }
         session.finishTasksAndInvalidate()
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error, (error as? URLError)?.code != .cancelled {
-            completion(error)
-        }
+        if let error { finish(error) }
     }
 }

@@ -239,51 +239,10 @@ final class LiveStage: ObservableObject {
 
 // MARK: - Settings
 
-/// Download state of the streaming model, shown in the Speakers card.
-@MainActor
-final class LiveSpeakerModelState: ObservableObject {
-    static let shared = LiveSpeakerModelState()
-
-    @Published private(set) var installedBytes: Int64?
-    @Published private(set) var progress: Double?
-    @Published private(set) var error: String?
-    private var task: Task<Void, Never>?
-
-    init() { refresh() }
-
-    func refresh() {
-        installedBytes = LiveSpeakerModel.isInstalled ? LiveSpeakerModel.installedBytes : nil
-    }
-
-    func download() {
-        guard task == nil else { return }
-        error = nil
-        progress = 0
-        task = Task {
-            do {
-                try await LiveSpeakerModel.download { p in
-                    Task { @MainActor in if self.progress != nil { self.progress = p } }
-                }
-            } catch {
-                if !Task.isCancelled { self.error = "Download failed: \(error.localizedDescription)" }
-            }
-            progress = nil
-            task = nil
-            refresh()
-        }
-    }
-
-    func cancel() { task?.cancel() }
-
-    func delete() {
-        try? FileManager.default.trashItem(at: LiveSpeakerModel.repoDir, resultingItemURL: nil)
-        refresh()
-    }
-}
-
 /// The live stage's model, as a row in the Speakers card.
 struct LiveSpeakerModelRow: View {
-    @ObservedObject private var model = LiveSpeakerModelState.shared
+    @ObservedObject private var downloads = ModelDownloads.shared
+    private var model: ModelSlot { downloads.slot(FluidModel.liveSpeakers) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
