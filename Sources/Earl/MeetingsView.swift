@@ -149,7 +149,6 @@ private struct Sidebar: View {
 
     @AppStorage(Prefs.Key.userName, store: Prefs.defaults) private var userName = ""
     @FocusState private var focus: Focus?
-    @Namespace private var selectionCard
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Earl glances at what you open, and nods when you tick something off.
     @State private var glances = 0
@@ -192,9 +191,11 @@ private struct Sidebar: View {
         .padding(.horizontal, 12)
         .padding(.top, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // The white card glides from the old row to the new one. One card,
+        // drawn behind every row, so it never covers a row while it moves.
+        .backgroundPreferenceValue(SidebarCardKey.self) { SidebarSelectionCard(place: $0) }
         .paperBackground(.sidebar)
-        // The white card glides from the old row to the new one.
-        .environment(\.sidebarSelection, selectionCard)
+        .environment(\.sidebarSharedCard, true)
         .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.08), value: state.selection)
         .onChange(of: state.selection) { glances += 1 }
         .onChange(of: state.actionItems.filter(\.done).count) { old, new in if new > old { ticks += 1 } }
@@ -288,6 +289,8 @@ private struct Sidebar: View {
                 .padding(.bottom, 10)
             }
             .scrollIndicators(.never)
+            .environment(\.sidebarInList, true)
+            .transformAnchorPreference(key: SidebarCardKey.self, value: .bounds) { $0.list = $1 }
             .focusable()
             .focusEffectDisabled()
             .focused($focus, equals: .list)
@@ -393,11 +396,14 @@ enum SidebarDay {
 }
 
 /// A row in the sidebar: 36 pt, white card with a soft shadow when selected.
+/// In the sidebar the card itself is drawn once, behind all rows; the row
+/// only says where it is.
 struct SidebarRowBackground: ViewModifier {
     var selected: Bool
     var height: CGFloat = 36
     @State private var hovering = false
-    @Environment(\.sidebarSelection) private var namespace
+    @Environment(\.sidebarSharedCard) private var sharedCard
+    @Environment(\.sidebarInList) private var inList
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Paper.Radius.row, style: .continuous)
@@ -406,39 +412,88 @@ struct SidebarRowBackground: ViewModifier {
             .frame(height: height)
             .contentShape(shape)
             .background {
-                if selected {
-                    shape.fill(Paper.selection).shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
-                        .modifier(SidebarSelectionCard(namespace: namespace))
-                } else if hovering {
+                if selected && !sharedCard {
+                    SidebarCardShape()
+                } else if hovering && !selected {
                     shape.fill(Paper.ink.opacity(0.07))
                 }
+            }
+            .anchorPreference(key: SidebarCardKey.self, value: .bounds) { anchor in
+                selected && sharedCard ? SidebarCardPlace(row: anchor, rowInList: inList) : SidebarCardPlace()
             }
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.14), value: hovering)
     }
 }
 
-private struct SidebarSelectionKey: EnvironmentKey {
-    static let defaultValue: Namespace.ID? = nil
-}
-
-extension EnvironmentValues {
-    /// Shared by the sidebar's rows, so there's one selection card to move.
-    var sidebarSelection: Namespace.ID? {
-        get { self[SidebarSelectionKey.self] }
-        set { self[SidebarSelectionKey.self] = newValue }
+/// The selected row's white card.
+private struct SidebarCardShape: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: Paper.Radius.row, style: .continuous)
+            .fill(Paper.selection)
+            .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
     }
 }
 
-private struct SidebarSelectionCard: ViewModifier {
-    let namespace: Namespace.ID?
+/// Where the selected row is, and the scrolling list that clips it.
+struct SidebarCardPlace {
+    var row: Anchor<CGRect>?
+    var rowInList = false
+    var list: Anchor<CGRect>?
+}
 
-    func body(content: Content) -> some View {
-        if let namespace {
-            content.matchedGeometryEffect(id: "selection", in: namespace)
-        } else {
-            content
+struct SidebarCardKey: PreferenceKey {
+    static let defaultValue = SidebarCardPlace()
+    static func reduce(value: inout SidebarCardPlace, nextValue: () -> SidebarCardPlace) {
+        let next = nextValue()
+        if value.row == nil, next.row != nil {
+            value.row = next.row
+            value.rowInList = next.rowInList
         }
+        if value.list == nil { value.list = next.list }
+    }
+}
+
+private struct SidebarSharedCardKey: EnvironmentKey { static let defaultValue = false }
+private struct SidebarInListKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Inside the sidebar, which draws one selection card for all its rows.
+    var sidebarSharedCard: Bool {
+        get { self[SidebarSharedCardKey.self] }
+        set { self[SidebarSharedCardKey.self] = newValue }
+    }
+
+    /// Inside the sidebar's scrolling list, whose edges clip the card.
+    var sidebarInList: Bool {
+        get { self[SidebarInListKey.self] }
+        set { self[SidebarInListKey.self] = newValue }
+    }
+}
+
+/// The one card, at the selected row's frame. When the row scrolls out of a
+/// lazy list there is no frame, and the card fades rather than hanging on.
+private struct SidebarSelectionCard: View {
+    let place: SidebarCardPlace
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let row = place.row {
+                let frame = proxy[row]
+                let clip = place.rowInList ? place.list.map { proxy[$0] } : nil
+                SidebarCardShape()
+                    .frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX, y: frame.midY)
+                    .mask {
+                        if let clip {
+                            Rectangle().frame(width: clip.width, height: clip.height).position(x: clip.midX, y: clip.midY)
+                        } else {
+                            Rectangle()
+                        }
+                    }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
