@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct CalendarMatcherTests {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
@@ -222,7 +223,7 @@ struct CalendarInfoTests {
 
     @Test func whisperPromptIncludesAttendees() {
         let names = info([me, person("Sarah Mueller")]).attendeeNames
-        let prompt = WhisperPrompt.build(extraNames: names, vocabulary: ["Skyfield", "ahsan lefevre"])
+        let prompt = VocabularyPrompt.build(extraNames: names, vocabulary: ["Skyfield", "ahsan lefevre"])
         // Your own name is already in the vocabulary, so it isn't repeated (Q-1: a sentence, not a bare list).
         // "ahsan lefevre" is lowercase in the vocabulary, so it reads as a term rather than a name.
         #expect(prompt == "Sarah Mueller talks about Skyfield and ahsan lefevre.")

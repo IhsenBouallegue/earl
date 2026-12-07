@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 // E-1: renames patch the notes in place.
 struct NotesPatchTests {
@@ -168,7 +169,7 @@ struct NotesPatchTests {
         let turns = [Turn(start: 0, end: 1, speaker: "Them", text: "Hi", speakerID: "S1"),
                      Turn(start: 1, end: 2, speaker: "Them", text: "Hello", speakerID: "S2")]
         try store.saveTranscript(turns, in: dir)
-        try store.saveSpeakers(speakers, in: dir)
+        try store.saveSpeakers(speakers, in: dir, textOnly: Prefs.textOnly)
         let summary = """
             ## Action items
             - [x] Speaker 2: Send the deck

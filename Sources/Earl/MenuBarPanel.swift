@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 /// The panel that drops down from the menu bar icon. U-5: warm paper, Earl's

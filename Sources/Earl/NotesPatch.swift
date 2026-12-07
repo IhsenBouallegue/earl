@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 // E-1: renaming a speaker patches the notes in place. Since Q-3 the notes keep
@@ -161,7 +162,7 @@ enum NotesPatch {
     static func saveSpeakerEdit(_ meeting: Meeting, before: (turns: [Turn], speakers: [Speaker]),
                                 mergedInto: [String: String], store: MeetingStore) throws -> Meeting {
         if meeting.turns != before.turns { try store.saveTranscript(meeting.turns, in: meeting.folder) }
-        try store.saveSpeakers(meeting.speakers, in: meeting.folder)
+        try store.saveSpeakers(meeting.speakers, in: meeting.folder, textOnly: Prefs.textOnly)
         let renames = renames(before: before.speakers, after: meeting.speakers, mergedInto: mergedInto,
                               attendees: meeting.info.attendees ?? [])
         let patched = Self.patched(meeting, renames: renames)

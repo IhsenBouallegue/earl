@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 // U-0: made-up meetings for the UI snapshots. Written as normal meeting
@@ -603,7 +604,7 @@ struct DemoData {
         }
         try store.save(info, in: meeting.folder)
         try store.saveTranscript(turns, in: meeting.folder)
-        try store.saveSpeakers(speakers, in: meeting.folder)
+        try store.saveSpeakers(speakers, in: meeting.folder, textOnly: Prefs.textOnly)
         try store.saveSummary(summary, in: meeting.folder)
         if keepAudio { audio(in: meeting.folder, minutes: minutes, raw: false) }
         meeting = store.load(meeting.folder) ?? meeting

@@ -2,6 +2,7 @@ import Accelerate
 import CryptoKit
 import Foundation
 @testable import Earl
+@testable import EarlCore
 
 /// The answer key of a synthetic meeting, saved as `truth.json` (T-1).
 struct SyntheticTruth: Codable, Equatable {

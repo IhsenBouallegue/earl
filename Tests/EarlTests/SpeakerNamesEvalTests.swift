@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// R2-3 evaluation: realistic synthetic meetings (T-1), in which people address
 /// each other by name, run through whisper and diarization, then through the
@@ -151,7 +152,7 @@ struct SpeakerNamesEvalTests {
             let output = try await transcriber.transcribe(folder: work) { _ in }
             print("[names] seed \(seed): transcribed in \(DiarizationEvalTests.fmt(Date().timeIntervalSince(started))) s")
             try store.saveTranscript(output.turns, in: dir)
-            try store.saveSpeakers(output.speakers, in: dir)
+            try store.saveSpeakers(output.speakers, in: dir, textOnly: Prefs.textOnly)
         }
         let truth = try SyntheticTruth.load(dir.appendingPathComponent("truth.json"))
         let turns = try JSONDecoder().decode([Turn].self, from: Data(contentsOf: transcript))

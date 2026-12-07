@@ -1,5 +1,6 @@
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct SetupGuideTests {
     var ready = SetupState(transcriberPresent: true, whisperModelPresent: true, vadPresent: true,

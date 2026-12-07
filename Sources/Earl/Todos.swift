@@ -1,3 +1,4 @@
+import EarlCore
 import AppKit
 import EventKit
 import SwiftUI

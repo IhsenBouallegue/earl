@@ -1,3 +1,4 @@
+import EarlCore
 import AppKit
 import EventKit
 import SwiftUI
@@ -33,12 +34,6 @@ extension Prefs {
 
 // MARK: - Saved data
 
-/// Someone invited to the meeting.
-struct Attendee: Codable, Hashable {
-    var name: String
-    var email: String?
-    var isMe: Bool
-}
 
 extension MeetingInfo {
     /// "with Sarah, Tom and 3 others", from the calendar attendees other than you.
@@ -271,7 +266,7 @@ struct SummaryContext {
         title = info.calendarTitle
         // Q-3: cleaned the same way the Whisper prompt is, so a mailing list
         // or an "-Extern" suffix doesn't reach the notes model as a name.
-        participants = WhisperPrompt.cleanedAttendeeNames(info.attendees ?? [])
+        participants = VocabularyPrompt.cleanedAttendeeNames(info.attendees ?? [])
         self.userName = userName ?? info.attendees?.first(where: \.isMe)?.name
         if title == nil && participants.isEmpty && self.userName == nil { return nil }
     }

@@ -1,3 +1,4 @@
+import EarlCore
 import AppKit
 import Foundation
 import UserNotifications
@@ -365,9 +366,9 @@ final class AppState: ObservableObject {
                 // Q-1: attendeeTerms drops mailing lists and "-Extern" suffixes,
                 // and adds the company name; buildTerms is kept alongside the
                 // prompt instead of re-parsed from its sentence.
-                let attendeeTerms = WhisperPrompt.attendeeTerms(meeting.info.attendees ?? []) // R2-1
-                transcriber.prompt = WhisperPrompt.build(extraNames: attendeeTerms)
-                transcriber.promptTerms = WhisperPrompt.buildTerms(extraNames: attendeeTerms)
+                let attendeeTerms = VocabularyPrompt.attendeeTerms(meeting.info.attendees ?? [], vocabulary: Prefs.vocabularyTerms) // R2-1
+                transcriber.prompt = VocabularyPrompt.build(extraNames: attendeeTerms, vocabulary: Prefs.vocabularyTerms)
+                transcriber.promptTerms = VocabularyPrompt.buildTerms(extraNames: attendeeTerms, vocabulary: Prefs.vocabularyTerms)
                 transcriber.usedSpeakers = meeting.info.usedSpeakers // R2-4
                 let output = try await transcriber.transcribe(folder: meeting.folder) { [weak self] event in
                     self?.updateJob(id) { job in
@@ -399,7 +400,7 @@ final class AppState: ObservableObject {
                 if let line = recognised.log { LogFile(meeting.folder.appendingPathComponent("whisper.log")).write(line) }
                 try store.saveTranscript(output.turns, in: meeting.folder)
                 let speakers = LiveVoice.withAvatars(carried, turns: output.turns, in: meeting.folder) // R2-5
-                try store.saveSpeakers(speakers, in: meeting.folder) // R2-2
+                try store.saveSpeakers(speakers, in: meeting.folder, textOnly: Prefs.textOnly) // R2-2
                 meeting.turns = output.turns
                 meeting.speakers = speakers
                 if !Prefs.keepAudio { store.deleteAudio(in: meeting.folder) }
@@ -423,7 +424,7 @@ final class AppState: ObservableObject {
                     updateJob(id) { $0.status = "Matching voices to names…" }
                     meeting.speakers = await guessSpeakerNames(meeting)
                     try Task.checkCancellation()
-                    try store.saveSpeakers(meeting.speakers, in: meeting.folder)
+                    try store.saveSpeakers(meeting.speakers, in: meeting.folder, textOnly: Prefs.textOnly)
                 }
             }
 

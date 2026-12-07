@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// S-1 evaluation: does the notes model, given earlier meetings of the series,
 /// keep them out of today's Decisions and Action items, and say what moved?

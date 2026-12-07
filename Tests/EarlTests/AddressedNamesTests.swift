@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// Q-3: names from who was addressed, no LLM. Uses `SpeakerNamesTests`'
 /// `turn`/`speaker`/`meeting` helpers (same module, same test target).

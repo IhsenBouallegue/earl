@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// D-1: the whisper-cli inside Earl.app wins, unless the user chose another one.
 struct BundledToolsTests {

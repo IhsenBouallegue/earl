@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 // R2-7: Earl loads the summary model itself, with a context large enough for

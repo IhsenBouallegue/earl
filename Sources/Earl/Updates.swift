@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 import Sparkle
 

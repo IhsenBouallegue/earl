@@ -1,3 +1,4 @@
+import EarlCore
 import CoreML
 import FluidAudio
 import Foundation
@@ -630,8 +631,8 @@ struct LiveVoice: Codable, Equatable {
     /// Gives each call-audio speaker the accessory of the live face that
     /// talked over the same stretches of their turns, one face per speaker,
     /// the biggest overlaps first. At least a second of overlap is needed.
-    static func assignAvatars(_ speakers: [Speaker], turns: [Turn], from voices: [LiveVoice],
-                              minimum: Double = 1) -> [Speaker] {
+    static func assignAvatars(_ speakers: [EarlCore.Speaker], turns: [Turn], from voices: [LiveVoice],
+                              minimum: Double = 1) -> [EarlCore.Speaker] {
         var overlap: [String: [Int: Double]] = [:]
         for turn in turns where !turn.isMe {
             guard let id = turn.speakerID else { continue }
@@ -654,7 +655,7 @@ struct LiveVoice: Codable, Equatable {
     }
 
     /// `speakers` with avatars from the meeting's live faces, if it has any.
-    static func withAvatars(_ speakers: [Speaker], turns: [Turn], in folder: URL) -> [Speaker] {
+    static func withAvatars(_ speakers: [EarlCore.Speaker], turns: [Turn], in folder: URL) -> [EarlCore.Speaker] {
         let voices = load(in: folder)
         return voices.isEmpty ? speakers : assignAvatars(speakers, turns: turns, from: voices)
     }

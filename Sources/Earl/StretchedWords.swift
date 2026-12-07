@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 // V-1: with --vad, whisper's one-word segments tile the timeline, so a word

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// Fixes from the review of the butler wave, where S-1, S-2, E-1 and V-1 meet.
 struct IntegrationFixesTests {

@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // R2-5: the faces on the live stage, the badges (R3-5) and the menu bar. Kept

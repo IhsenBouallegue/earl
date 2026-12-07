@@ -5,15 +5,15 @@ import Foundation
 // same passage twice a few seconds apart. Both are cleaned up per track,
 // before `Transcriber.buildTurns` merges the tracks, so cross-talk between
 // "Me" and "Them" is never mistaken for a repeat.
-enum TranscriptCleanup {
+package enum TranscriptCleanup {
     /// A sentence needs at least this many words to count as a real repeat;
     /// short exchanges ("Yes, yes.", "Tschüss. Tschüss.") are kept.
-    static let minRepeatWords = 6
+    package static let minRepeatWords = 6
     /// How long a repeated sentence is remembered before it's allowed again.
-    static let repeatWindow: Double = 30
+    package static let repeatWindow: Double = 30
 
     /// Cleans one track's turns, in the order Whisper produced them.
-    static func clean(_ turns: [Turn]) -> [Turn] {
+    package static func clean(_ turns: [Turn]) -> [Turn] {
         var seen: [(words: [String], end: Double)] = []
         var out: [Turn] = []
         for turn in turns.sorted(by: { $0.start < $1.start }) {
@@ -28,7 +28,7 @@ enum TranscriptCleanup {
     /// A run of 2–8 words repeated 3 or more times in a row collapses to one
     /// copy, keeping the first copy's original words (case and punctuation
     /// as Whisper wrote them).
-    static func collapseLoops(_ text: String) -> String {
+    package static func collapseLoops(_ text: String) -> String {
         let tokens = text.split(separator: " ").map(String.init)
         guard tokens.count >= 6 else { return text }
         var out: [String] = []

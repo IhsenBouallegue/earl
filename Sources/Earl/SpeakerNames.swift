@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // R2-3: names for the voices R2-2 found. You name them by clicking a chip or a

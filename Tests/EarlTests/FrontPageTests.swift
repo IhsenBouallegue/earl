@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 // U-2: sorting the notes onto the front page, owners, source turns, the cast
 // and the player bar's timeline.

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 // U-5: the words of the call offer and the times in the menu bar's recent list.
 struct MenuBarOfferTests {

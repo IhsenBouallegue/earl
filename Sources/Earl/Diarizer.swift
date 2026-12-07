@@ -1,3 +1,4 @@
+import EarlCore
 import FluidAudio
 import SwiftUI
 
@@ -20,11 +21,6 @@ extension Prefs {
 }
 
 /// Who spoke when on one track. Speaker indices are 0-based and local to the track.
-struct Diarization {
-    var segments: [(start: Double, end: Double, speaker: Int)]
-    var speakers: [(index: Int, embedding: [Float], seconds: Double)]
-}
-
 struct Diarizer {
     static let modelName = "pyannote + WeSpeaker"
     static let modelDetail = "pyannote segmentation, WeSpeaker voice prints and VBx clustering, on the Neural Engine"

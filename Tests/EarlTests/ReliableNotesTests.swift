@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// A fake LM Studio at http://earl-mock.test (R2-7): the native model list,
 /// load and unload, and chat completions that answer from a script.

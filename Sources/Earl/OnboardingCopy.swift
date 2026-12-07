@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 // D-2: every word of the first-run window in one place. Apple's voice in the

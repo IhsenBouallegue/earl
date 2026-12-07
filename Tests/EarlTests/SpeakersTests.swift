@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct SpeakersTests {
     static func words(_ list: [(String, Double, Double)]) -> [TimedWord] {
@@ -194,7 +195,7 @@ struct SpeakersTests {
             Speaker(id: "S1", track: "Them", embedding: [0.01, -0.5], seconds: 312.4),
             Speaker(id: "S2", track: "Them", name: "Sarah", nameSource: .confirmed, embedding: [0.2], seconds: 12),
         ]
-        try store.saveSpeakers(speakers, in: dir)
+        try store.saveSpeakers(speakers, in: dir, textOnly: Prefs.textOnly)
         #expect(store.loadSpeakers(in: dir) == speakers)
 
         // The shared contract's field names.
@@ -204,7 +205,7 @@ struct SpeakersTests {
         #expect(Set(first?.keys.map { $0 } ?? []) == ["id", "track", "name", "nameSource", "embedding", "seconds"])
 
         // Transcribing again without separation removes the file.
-        try store.saveSpeakers([], in: dir)
+        try store.saveSpeakers([], in: dir, textOnly: Prefs.textOnly)
         #expect(store.loadSpeakers(in: dir).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("speakers.json").path))
     }

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// S-1: notes that remember.
 struct SeriesContextTests {

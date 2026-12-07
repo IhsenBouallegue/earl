@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// U-3: the sidebar's day headings and the faces on other people's to-dos.
 struct SidebarTests {

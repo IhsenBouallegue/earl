@@ -1,5 +1,6 @@
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// Q-1: a 30 s "Yeah." doesn't need a full set of notes.
 struct NotesGateTests {

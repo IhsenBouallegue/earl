@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// The first-run window against a pretend Mac: the flow works end to end,
 /// the failures can be provoked, and nothing real is saved.

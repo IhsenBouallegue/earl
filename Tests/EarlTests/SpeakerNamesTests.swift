@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct SpeakerNamesTests {
     static func speaker(_ id: String, _ track: String = "Them", name: String? = nil, source: Speaker.NameSource? = nil,
@@ -486,7 +487,7 @@ struct SpeakerNamesTests {
         let store = MeetingStore(root: dir)
         var s = Self.speaker("S1", name: "Sarah", source: .guessed)
         s.evidence = "Tom says 'thanks Sarah'"
-        try store.saveSpeakers([s], in: dir)
+        try store.saveSpeakers([s], in: dir, textOnly: Prefs.textOnly)
         #expect(store.loadSpeakers(in: dir) == [s])
 
         // Old meeting.json files, without the R2-3 flag, still load.

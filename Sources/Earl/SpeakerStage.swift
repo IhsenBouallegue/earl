@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // R2-5: the live stage on the recording screen, and its mini version in the

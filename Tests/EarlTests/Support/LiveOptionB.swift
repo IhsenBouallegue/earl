@@ -2,6 +2,7 @@ import CoreML
 import FluidAudio
 import Foundation
 @testable import Earl
+@testable import EarlCore
 
 // R2-5, option B of the live stage (not shipped): rolling WeSpeaker voice
 // prints matched to online clusters. Kept here so LiveSpeakersEvalTests can

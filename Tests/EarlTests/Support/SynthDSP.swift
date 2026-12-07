@@ -2,6 +2,7 @@ import Accelerate
 import AVFoundation
 import Foundation
 @testable import Earl
+@testable import EarlCore
 
 /// Small, seeded DSP helpers for building synthetic test meetings (T-1).
 /// Everything works on mono 16 kHz Float samples, the format Whisper and the

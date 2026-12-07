@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// R3-3 calibration: voice prints from synthetic meetings (T-1), diarization
 /// only (no whisper, no LLM), to choose the voice-memory thresholds.

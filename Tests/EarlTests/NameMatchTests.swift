@@ -1,5 +1,6 @@
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct NameMatchTests {
     // The spec's table. "Anna"/"Hanna" and "Tom"/"Tim" are close calls,

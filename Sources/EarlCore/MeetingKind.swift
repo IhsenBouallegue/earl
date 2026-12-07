@@ -11,12 +11,12 @@ import Foundation
 // and every one got "Decisions" and "Action items" anyway. The author's choice,
 // once per series, wins over all of this.
 
-enum MeetingKind: String, Equatable, CaseIterable {
+package enum MeetingKind: String, Equatable, CaseIterable {
     case standup, oneOnOne, general
     case townHall, talk // K-1
 
     /// What the page and the menu call it.
-    var label: String {
+    package var label: String {
         switch self {
         case .standup: "Stand-up"
         case .oneOnOne: "One-to-one"
@@ -27,7 +27,7 @@ enum MeetingKind: String, Equatable, CaseIterable {
     }
 
     /// "Write these notes as …": one line on what the shape keeps.
-    var explanation: String {
+    package var explanation: String {
         switch self {
         case .standup: "One line per person: what they're on, any blocker"
         case .oneOnOne: "What you learned and what you owe"
@@ -38,49 +38,55 @@ enum MeetingKind: String, Equatable, CaseIterable {
     }
 
     /// You came to listen: nothing is decided, and others' to-dos aren't kept.
-    var isListening: Bool { self == .townHall || self == .talk }
+    package var isListening: Bool { self == .townHall || self == .talk }
 
     /// Title words that mean a stand-up ("daily scrum" is covered by "daily").
-    static let standupWords = ["daily", "stand-up", "standup", "stand up", "jour fixe"]
+    package static let standupWords = ["daily", "stand-up", "standup", "stand up", "jour fixe"]
     /// Title marks of a one-to-one.
-    static let oneOnOneMarks = ["1:1", "1on1", "1-on-1", "one on one", "<>"]
+    package static let oneOnOneMarks = ["1:1", "1on1", "1-on-1", "one on one", "<>"]
     /// Stand-ups are short; a weekly "jour fixe" of an hour is a meeting.
-    static let standupMaxMinutes = 30.0
+    package static let standupMaxMinutes = 30.0
 
     /// K-1: whole words or phrases in the title.
-    static let townHallWords = ["town hall", "townhall", "all hands", "all-hands", "allhands", "company meeting",
+    package static let townHallWords = ["town hall", "townhall", "all hands", "all-hands", "allhands", "company meeting",
                                 "company update", "ama", "betriebsversammlung", "mitarbeiterversammlung",
                                 "belegschaftsversammlung", "vollversammlung"]
-    static let talkWords = ["webinar", "webcast", "keynote", "demo", "showcase", "training", "lecture",
+    package static let talkWords = ["webinar", "webcast", "keynote", "demo", "showcase", "training", "lecture",
                             "presentation", "tech talk", "lunch & learn", "lunch and learn", "brown bag",
                             "schulung", "vortrag", "präsentation", "vorstellung", "info session",
                             "infoveranstaltung", "walkthrough", "preview"]
 
     /// K-1: you said at most this share of the words: you were listening.
-    static let listenerShare = 0.05
+    package static let listenerShare = 0.05
     /// One voice with at least this share of the call is presenting.
-    static let presenterShare = 0.55
+    package static let presenterShare = 0.55
     /// A talk has at least this many invited (a 7-person weekly where one
     /// person reports is still a working meeting).
-    static let talkAudience = 10
+    package static let talkAudience = 10
     /// So many invitees and nobody presenting alone: a town hall.
-    static let audienceSize = 25
+    package static let audienceSize = 25
     /// Above this share of the words, a "demo" in the title is yours.
-    static let presenterOwnShare = 0.2
+    package static let presenterOwnShare = 0.2
     /// Listening is only judged on meetings this long.
-    static let listeningMinMinutes = 10.0
+    package static let listeningMinMinutes = 10.0
 
     /// The talk shares the transcript gives: yours, and the loudest other voice's
     /// (nil when the call wasn't separated into voices).
-    struct Talk: Equatable {
-        var mine: Double
-        var top: Double?
-        var words: Int
+    package struct Talk: Equatable {
+        package var mine: Double
+        package var top: Double?
+        package var words: Int
+
+        package init(mine: Double, top: Double? = nil, words: Int) {
+            self.mine = mine
+            self.top = top
+            self.words = words
+        }
     }
 
     /// The kind to write the notes in: yours if you chose one, else decided,
     /// else what the model said last time, else a working meeting.
-    static func of(_ meeting: Meeting, in meetings: [Meeting]) -> MeetingKind {
+    package static func of(_ meeting: Meeting, in meetings: [Meeting]) -> MeetingKind {
         if let chosen = chosen(for: meeting, in: meetings) { return chosen }
         if let decided = decide(meeting, in: meetings) { return decided }
         return meeting.info.notesKind.flatMap(MeetingKind.init(rawValue:)) ?? .general
@@ -88,7 +94,7 @@ enum MeetingKind: String, Equatable, CaseIterable {
 
     /// `of`, asking the model when the numbers can't tell and it hasn't been
     /// asked before. Returns the kind and why, for the log.
-    static func resolve(_ meeting: Meeting, in meetings: [Meeting],
+    package static func resolve(_ meeting: Meeting, in meetings: [Meeting],
                         ask: () async -> MeetingKind?) async -> (kind: MeetingKind, reason: String) {
         if meeting.info.notesKindByUser == true, let k = meeting.info.notesKind.flatMap(MeetingKind.init(rawValue:)) {
             return (k, "your choice")
@@ -107,7 +113,7 @@ enum MeetingKind: String, Equatable, CaseIterable {
     }
 
     /// Your choice for this meeting, else the newest one in its series.
-    static func chosen(for meeting: Meeting, in meetings: [Meeting]) -> MeetingKind? {
+    package static func chosen(for meeting: Meeting, in meetings: [Meeting]) -> MeetingKind? {
         if meeting.info.notesKindByUser == true, let k = meeting.info.notesKind.flatMap(MeetingKind.init(rawValue:)) {
             return k
         }
@@ -119,7 +125,7 @@ enum MeetingKind: String, Equatable, CaseIterable {
 
     /// Decided from the meeting alone, or nil when only the model can tell
     /// (you listened to several voices: an all-hands or a working meeting?).
-    static func decide(_ meeting: Meeting, in meetings: [Meeting]) -> MeetingKind? {
+    package static func decide(_ meeting: Meeting, in meetings: [Meeting]) -> MeetingKind? {
         let series = MeetingSeries.members(of: meeting, in: meetings).map(\.info.startedAt)
         return decide(title: meeting.info.calendarTitle ?? meeting.info.title,
                       minutes: meeting.info.duration / 60,
@@ -132,7 +138,7 @@ enum MeetingKind: String, Equatable, CaseIterable {
     /// `voices`: people heard, you included, or nil when the call audio wasn't
     /// separated into voices (then "Them" may be anyone). Without `talk`, the
     /// S-1 rules; nil means "ask the model".
-    static func decide(title: String, minutes: Double, seriesDates: [Date], voices: Int?, attendees: Int?,
+    package static func decide(title: String, minutes: Double, seriesDates: [Date], voices: Int?, attendees: Int?,
                        talk: Talk? = nil) -> MeetingKind? {
         let t = title.lowercased()
         let standupTitle = standupWords.contains { t.contains($0) }
@@ -155,14 +161,14 @@ enum MeetingKind: String, Equatable, CaseIterable {
     }
 
     /// "demo" in "Product demo" and "Demo: X", not in "Demokratie".
-    static func hasWord(_ title: String, _ words: [String]) -> Bool {
+    package static func hasWord(_ title: String, _ words: [String]) -> Bool {
         let tokens = title.split { !$0.isLetter && !$0.isNumber && $0 != "&" && $0 != "-" }.map(String.init)
         let joined = " " + tokens.joined(separator: " ") + " "
         return words.contains { joined.contains(" " + $0 + " ") }
     }
 
     /// The series met on 3 or more different weekdays in one calendar week.
-    static func meetsOften(_ dates: [Date], calendar: Calendar = .current) -> Bool {
+    package static func meetsOften(_ dates: [Date], calendar: Calendar = .current) -> Bool {
         let weeks = Dictionary(grouping: dates) {
             calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: $0)
         }
@@ -170,7 +176,7 @@ enum MeetingKind: String, Equatable, CaseIterable {
     }
 
     /// You (if you spoke) plus the separated voices on the call track.
-    static func voices(in meeting: Meeting) -> Int? {
+    package static func voices(in meeting: Meeting) -> Int? {
         guard meeting.info.speakerModel != nil else { return nil }
         let them = Set(meeting.turns.filter { $0.speaker != "Me" }.compactMap(\.speakerID))
         let me = meeting.turns.contains { $0.speaker == "Me" } ? 1 : 0
@@ -178,7 +184,7 @@ enum MeetingKind: String, Equatable, CaseIterable {
     }
 
     /// Who said how much, in words.
-    static func talk(in meeting: Meeting) -> Talk {
+    package static func talk(in meeting: Meeting) -> Talk {
         var mine = 0
         var others: [String: Int] = [:]
         for turn in meeting.turns {
@@ -196,12 +202,12 @@ enum MeetingKind: String, Equatable, CaseIterable {
 // MARK: - Asking the model (K-1)
 
 /// When the numbers can't tell, one short question to the notes model.
-enum KindGuess {
-    static let maxChars = 12_000
+package enum KindGuess {
+    package static let maxChars = 12_000
 
-    static let system = "You classify meetings from their transcript. Answer with one word."
+    package static let system = "You classify meetings from their transcript. Answer with one word."
 
-    static func prompt(transcript: String, title: String, userName: String?, facts: String? = nil) -> String {
+    package static func prompt(transcript: String, title: String, userName: String?, facts: String? = nil) -> String {
         let me = userName.map { "\($0) ('Me')" } ?? "The user ('Me')"
         return """
             Meeting title: \(title)
@@ -220,7 +226,7 @@ enum KindGuess {
 
     /// The start, the middle and the end: an all-hands may open with one
     /// long presentation.
-    static func excerpt(_ transcript: String) -> String {
+    package static func excerpt(_ transcript: String) -> String {
         guard transcript.count > maxChars else { return transcript }
         let part = maxChars / 3
         let chars = Array(transcript)
@@ -230,7 +236,7 @@ enum KindGuess {
     }
 
     /// What the numbers say, in a sentence.
-    static func facts(_ meeting: Meeting) -> String {
+    package static func facts(_ meeting: Meeting) -> String {
         let talk = MeetingKind.talk(in: meeting)
         var out: [String] = []
         if let voices = MeetingKind.voices(in: meeting) { out.append("\(voices) voices were heard") }
@@ -242,7 +248,7 @@ enum KindGuess {
     }
 
     /// The model's word, anywhere in a short answer; nil when it isn't clear.
-    static func parse(_ answer: String) -> MeetingKind? {
+    package static func parse(_ answer: String) -> MeetingKind? {
         let a = answer.uppercased()
         let found: [(String, MeetingKind)] = [("TOWNHALL", .townHall), ("TOWN HALL", .townHall),
                                               ("TALK", .talk), ("WORKING", .general)]
@@ -250,12 +256,4 @@ enum KindGuess {
         return hits.count == 1 ? hits.first : nil
     }
 
-    static func ask(_ meeting: Meeting, userName: String?, model: String) async -> MeetingKind? {
-        var summarizer = Summarizer()
-        summarizer.model = model
-        let prompt = prompt(transcript: meeting.transcriptText, title: meeting.info.calendarTitle ?? meeting.info.title,
-                            userName: userName, facts: facts(meeting))
-        let answer = try? await summarizer.answer(system: system, prompt: prompt, maxTokens: 400, reasoning: false)
-        return answer.flatMap(parse)
-    }
 }

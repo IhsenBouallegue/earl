@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 /// D-2: facts about this Mac and this install, for pasting into a message to whoever set Earl up.

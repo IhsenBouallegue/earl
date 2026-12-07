@@ -2,6 +2,7 @@ import FluidAudio
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// V-1: Parakeet TDT v3 (FluidAudio, Neural Engine) against Whisper as Earl
 /// runs it, on T-1 synthetic meetings and on copies of real ones. Heavy:
@@ -200,8 +201,8 @@ struct ASREngineEvalTests {
         transcriber.modelPath = DiarizationEvalTests.whisperModel
         transcriber.language = "auto"
         let names = meeting.truth.speakers.map(\.name)
-        transcriber.prompt = WhisperPrompt.build(extraNames: names)
-        transcriber.promptTerms = WhisperPrompt.buildTerms(extraNames: names)
+        transcriber.prompt = VocabularyPrompt.build(extraNames: names, vocabulary: Prefs.vocabularyTerms)
+        transcriber.promptTerms = VocabularyPrompt.buildTerms(extraNames: names, vocabulary: Prefs.vocabularyTerms)
         transcriber.diarizer = diarizer
         transcriber.diarizeMic = false
         transcriber.usedSpeakers = false
@@ -238,11 +239,11 @@ struct ASREngineEvalTests {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let info = try decoder.decode(MeetingInfo.self, from: Data(contentsOf: folder.appendingPathComponent("meeting.json")))
-        let terms = WhisperPrompt.attendeeTerms(info.attendees ?? [])
+        let terms = VocabularyPrompt.attendeeTerms(info.attendees ?? [], vocabulary: Prefs.vocabularyTerms)
         var transcriber = Transcriber()
         if let cli = whisperCLI { transcriber.whisperPath = cli }
-        transcriber.prompt = WhisperPrompt.build(extraNames: terms)
-        transcriber.promptTerms = WhisperPrompt.buildTerms(extraNames: terms)
+        transcriber.prompt = VocabularyPrompt.build(extraNames: terms, vocabulary: Prefs.vocabularyTerms)
+        transcriber.promptTerms = VocabularyPrompt.buildTerms(extraNames: terms, vocabulary: Prefs.vocabularyTerms)
         transcriber.usedSpeakers = info.usedSpeakers
         transcriber.diarizer = diarizer
         let whisperStarted = Date()
@@ -267,10 +268,10 @@ extension ParakeetEngine {
         for (track, speaker) in [("system", "Them"), ("mic", "Me")] {
             let audio = folder.appendingPathComponent("\(track)-16k.wav")
             guard FileManager.default.fileExists(atPath: audio.path) else { continue }
-            async let diarized: Earl.Diarization? = speaker == "Them" ? try await diarizer?.run(audio: audio) : nil
+            async let diarized: EarlCore.Diarization? = speaker == "Them" ? try await diarizer?.run(audio: audio) : nil
             let phrases = phrases(try await engine.words(audio, gate: speaker == "Me" ? MicGate(micGate) : nil), speaker: speaker)
             // A silent call track (an in-person meeting) has no voices to find.
-            let result: Earl.Diarization?
+            let result: EarlCore.Diarization?
             do { result = try await diarized } catch OfflineDiarizationError.noSpeechDetected { result = nil }
             if let result {
                 var trackTurns: [Turn] = []

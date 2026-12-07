@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // P-1: one switch for people who want Earl to keep words, not voices. With
@@ -7,13 +8,7 @@ import SwiftUI
 
 enum Privacy {
     /// `speakers` without their voice fingerprints. Names, talk time and faces stay.
-    static func withoutVoiceprints(_ speakers: [Speaker]) -> [Speaker] {
-        speakers.map {
-            var s = $0
-            s.embedding = []
-            return s
-        }
-    }
+    static func withoutVoiceprints(_ speakers: [Speaker]) -> [Speaker] { Speaker.withoutVoiceprints(speakers) }
 
     /// What turning the switch on deletes, for the confirmation and the sweep.
     struct Cleanup: Equatable {
@@ -78,7 +73,7 @@ extension AppState {
         }
         for id in c.voiceprintIDs {
             guard let m = meeting(id) else { continue }
-            try? store.saveSpeakers(Privacy.withoutVoiceprints(m.speakers), in: m.folder)
+            try? store.saveSpeakers(Privacy.withoutVoiceprints(m.speakers), in: m.folder, textOnly: Prefs.textOnly)
         }
         if c.rememberedVoices > 0 { VoiceStore.shared.forgetAll() }
         reload()

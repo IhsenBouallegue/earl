@@ -3,6 +3,7 @@ import CoreMedia
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// R2-5: the live stage's tap, resampling, echo check, faces from voice slots
 /// and accessories. The model itself is exercised by LiveSpeakersEvalTests.

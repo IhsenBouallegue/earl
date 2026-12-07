@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// P-1: what "Keep only the text" deletes, and what it leaves alone.
 struct PrivacyTests {

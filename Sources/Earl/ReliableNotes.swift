@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // R2-7: reliable, better meeting notes. The prompt, the check that an answer

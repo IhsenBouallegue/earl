@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// R2-4 evaluation on T-1's synthetic meetings: the `speakers` preset has the
 /// call's echo on the mic (-18 dB, 60-120 ms, reverb) and double talk; the
@@ -74,7 +75,7 @@ struct EchoEvalTests {
                 if whisper {
                     // Optionally the names in Whisper's prompt, as R2-1 does with the calendar's attendees.
                     let prompt: String? = Self.env["EARL_ECHO_PROMPT"] == "1"
-                        ? WhisperPrompt.build(extraNames: meeting.truth.speakers.map(\.name), vocabulary: []) : nil
+                        ? VocabularyPrompt.build(extraNames: meeting.truth.speakers.map(\.name), vocabulary: []) : nil
                     let tag = prompt == nil ? "" : "-prompt"
                     let them = try transcribe(meeting.system, "Them", cache: "whisper-Them\(tag)", prompt: prompt, in: meeting.folder)
                     let rawMe = try transcribe(meeting.mic, "Me", cache: "whisper-Me\(tag)", prompt: prompt, in: meeting.folder)
@@ -224,7 +225,7 @@ struct EchoEvalTests {
             if let prompt { args += ["--prompt", prompt] }
             _ = try SynthDSP.run(Prefs.defaultWhisperPath, args)
         }
-        return try Transcriber.parse(json, speaker: speaker, promptWords: WhisperPrompt.words(in: prompt)).turns
+        return try Transcriber.parse(json, speaker: speaker, promptWords: VocabularyPrompt.words(in: prompt)).turns
     }
 
     /// Share of echo-only time muted, and of your speech muted, by frame.

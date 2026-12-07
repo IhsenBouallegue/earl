@@ -5,30 +5,30 @@ import Foundation
 
 /// One voice found in a meeting, as saved in `speakers.json`. R2-3 and R3-3
 /// fill in the name.
-struct Speaker: Codable, Hashable, Identifiable {
-    enum NameSource: String, Codable { case guessed, voice, confirmed }
+package struct Speaker: Codable, Hashable, Identifiable {
+    package enum NameSource: String, Codable { case guessed, voice, confirmed }
 
     /// "S1", "S2", … numbered by first appearance in the meeting.
-    var id: String
+    package var id: String
     /// "Them" or "Me": the track the voice was found on.
-    var track: String
-    var name: String?
-    var nameSource: NameSource?
-    var embedding: [Float]
+    package var track: String
+    package var name: String?
+    package var nameSource: NameSource?
+    package var embedding: [Float]
     /// Talk time in seconds.
-    var seconds: Double
+    package var seconds: Double
     /// R2-5: the accessory this voice wore on the live stage (`AvatarLook.Accessory`).
-    var avatar: String?
+    package var avatar: String?
     /// R2-3: why the name was guessed, e.g. a quote from the transcript.
-    var evidence: String?
+    package var evidence: String?
 
     /// The N of "Speaker N".
-    var number: Int { Int(id.dropFirst()) ?? 0 }
+    package var number: Int { Int(id.dropFirst()) ?? 0 }
 
     /// The name shown for `turn`: the speaker's name, else "Speaker N", else
     /// the track ("Them" or "Me"). A track with a single voice keeps its track
     /// name, and so does the main voice on the microphone, which is you.
-    static func displayName(for turn: Turn, in speakers: [Speaker]) -> String {
+    package static func displayName(for turn: Turn, in speakers: [Speaker]) -> String {
         guard let id = turn.speakerID, let speaker = speakers.first(where: { $0.id == id }) else { return turn.speaker }
         if let name = speaker.name, !name.isEmpty { return name }
         let sameTrack = speakers.filter { $0.track == speaker.track }
@@ -38,7 +38,7 @@ struct Speaker: Codable, Hashable, Identifiable {
     }
 
     /// Whether `turn` is you: the microphone track, and not someone else in the room.
-    static func isMe(_ turn: Turn, in speakers: [Speaker]) -> Bool {
+    package static func isMe(_ turn: Turn, in speakers: [Speaker]) -> Bool {
         guard turn.isMe else { return false }
         guard let id = turn.speakerID, let speaker = speakers.first(where: { $0.id == id }) else { return true }
         let sameTrack = speakers.filter { $0.track == speaker.track }
@@ -48,11 +48,33 @@ struct Speaker: Codable, Hashable, Identifiable {
     private static func isMainVoice(_ speaker: Speaker, among sameTrack: [Speaker]) -> Bool {
         sameTrack.max { $0.seconds < $1.seconds }?.id == speaker.id
     }
+
+    package init(id: String, track: String, name: String? = nil, nameSource: NameSource? = nil, embedding: [Float], seconds: Double, avatar: String? = nil, evidence: String? = nil) {
+        self.id = id
+        self.track = track
+        self.name = name
+        self.nameSource = nameSource
+        self.embedding = embedding
+        self.seconds = seconds
+        self.avatar = avatar
+        self.evidence = evidence
+    }
+}
+
+extension Speaker {
+    /// `speakers` without their voice fingerprints. Names, talk time and faces stay.
+    package static func withoutVoiceprints(_ speakers: [Speaker]) -> [Speaker] {
+        speakers.map {
+            var s = $0
+            s.embedding = []
+            return s
+        }
+    }
 }
 
 extension Meeting {
     /// The label for a turn in views and exports (see `Speaker.displayName`).
-    func displayName(for turn: Turn) -> String {
+    package func displayName(for turn: Turn) -> String {
         Speaker.displayName(for: turn, in: speakers)
     }
 }
@@ -60,16 +82,16 @@ extension Meeting {
 extension MeetingStore {
     private static let speakersFile = "speakers.json"
 
-    func loadSpeakers(in folder: URL) -> [Speaker] { Self.readSpeakers(in: folder) }
+    package func loadSpeakers(in folder: URL) -> [Speaker] { Self.readSpeakers(in: folder) }
 
-    static func readSpeakers(in folder: URL) -> [Speaker] {
+    package static func readSpeakers(in folder: URL) -> [Speaker] {
         (try? Data(contentsOf: folder.appendingPathComponent(speakersFile)))
             .flatMap { try? JSONDecoder().decode([Speaker].self, from: $0) } ?? []
     }
 
     /// Writes `speakers.json`, or removes it when no voices were separated.
     /// P-1: with `textOnly`, voice fingerprints are never written.
-    func saveSpeakers(_ speakers: [Speaker], in folder: URL, textOnly: Bool = Prefs.textOnly) throws {
+    package func saveSpeakers(_ speakers: [Speaker], in folder: URL, textOnly: Bool) throws {
         guard Self.canWrite(folder: folder) else { throw UnreadableFolder() }
         let url = folder.appendingPathComponent(Self.speakersFile)
         guard !speakers.isEmpty else {
@@ -78,7 +100,7 @@ extension MeetingStore {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let kept = textOnly ? Privacy.withoutVoiceprints(speakers) : speakers
+        let kept = textOnly ? Speaker.withoutVoiceprints(speakers) : speakers
         try encoder.encode(kept).write(to: url, options: .atomic)
     }
 }
@@ -87,30 +109,41 @@ extension MeetingStore {
 
 /// A word with its time, from whisper's word-level output. The text keeps
 /// whisper's leading space, so words join back without guessing.
-struct TimedWord: Hashable {
-    var text: String
-    var start: Double
-    var end: Double
+package struct TimedWord: Hashable {
+    package var text: String
+    package var start: Double
+    package var end: Double
+
+    package init(text: String, start: Double, end: Double) {
+        self.text = text
+        self.start = start
+        self.end = end
+    }
 }
 
 /// A whisper segment on a diarized track, with its words so it can be split.
-struct Phrase: Hashable {
-    var turn: Turn
-    var words: [TimedWord]
+package struct Phrase: Hashable {
+    package var turn: Turn
+    package var words: [TimedWord]
+
+    package init(turn: Turn, words: [TimedWord]) {
+        self.turn = turn
+        self.words = words
+    }
 }
 
-enum SpeakerAssignment {
+package enum SpeakerAssignment {
     /// Both voices must cover at least this long of a segment before it's split.
-    static let minSplitSeconds = 1.5
+    package static let minSplitSeconds = 1.5
     /// A segment outside any voice takes the nearest one within this distance.
-    static let maxGapSeconds = 2.0
+    package static let maxGapSeconds = 2.0
 
     /// Gives each segment the voice covering most of its time, splitting
     /// segments on word timestamps where two voices each cover at least 1.5 s,
     /// then smooths voices across whisper's phrase breaks mid-sentence (see
     /// `smoothChains`). Returns the turns with the voice index (nil when no
     /// voice is near).
-    static func assign(_ phrases: [Phrase], to diarization: Diarization) -> [(turn: Turn, speaker: Int?)] {
+    package static func assign(_ phrases: [Phrase], to diarization: Diarization) -> [(turn: Turn, speaker: Int?)] {
         var out: [(turn: Turn, speaker: Int?)] = []
         for phrase in phrases {
             let cover = coverage(phrase.turn.start, phrase.turn.end, diarization)
@@ -137,7 +170,7 @@ enum SpeakerAssignment {
     /// as members of a chain and when picking the winner. This also covers
     /// `split`'s own breaks: on a real meeting the diarizer flipped voices
     /// every few words through one person's opening sentence.
-    static func smoothChains(_ assigned: [(turn: Turn, speaker: Int?)])
+    package static func smoothChains(_ assigned: [(turn: Turn, speaker: Int?)])
         -> [(turn: Turn, speaker: Int?)] {
         guard assigned.count > 1 else { return assigned }
         var chains: [[Int]] = [[0]]
@@ -175,7 +208,7 @@ enum SpeakerAssignment {
     }
 
     /// Seconds of [start, end] covered by each voice.
-    static func coverage(_ start: Double, _ end: Double, _ d: Diarization) -> [Int: Double] {
+    package static func coverage(_ start: Double, _ end: Double, _ d: Diarization) -> [Int: Double] {
         var cover: [Int: Double] = [:]
         for seg in d.segments {
             let overlap = min(end, seg.end) - max(start, seg.start)
@@ -235,7 +268,7 @@ enum SpeakerAssignment {
     /// Numbers the voices "S1", "S2", … by first appearance in `turns`, whose
     /// `speakerID` holds a temporary key per track and voice. Voices that
     /// never appear in a turn are dropped.
-    static func number(_ turns: [Turn], voices: [String: (track: String, embedding: [Float], seconds: Double)])
+    package static func number(_ turns: [Turn], voices: [String: (track: String, embedding: [Float], seconds: Double)])
         -> (turns: [Turn], speakers: [Speaker]) {
         var ids: [String: String] = [:]
         var speakers: [Speaker] = []

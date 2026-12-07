@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // The sidebar's next meeting, compressed to two lines beside a pocket-watch

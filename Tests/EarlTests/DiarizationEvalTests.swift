@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// R2-2 evaluation on synthetic meetings (T-1): the call track of a
 /// `SyntheticMeeting` goes through the real pipeline (whisper, diarization and

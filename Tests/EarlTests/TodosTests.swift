@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct TodosTests {
     static let summary = """

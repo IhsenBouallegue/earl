@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// D-3: the built-in notes engine, llama.cpp's llama-server inside Earl.app.
 struct BuiltInServerTests {

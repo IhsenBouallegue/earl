@@ -28,6 +28,7 @@ let package = Package(
                                                        .product(name: "Sparkle", package: "Sparkle")],
                           path: "Sources/Earl",
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
+        .testTarget(name: "EarlCoreTests", dependencies: ["EarlCore"], path: "Tests/EarlCoreTests"),
         .testTarget(name: "EarlTests", dependencies: ["Earl"], path: "Tests/EarlTests",
                     resources: [.copy("Fixtures")]),
     ],

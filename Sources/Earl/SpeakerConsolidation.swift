@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 // R2-2 follow-up: a quiet participant who mostly says "mhm", "ja", "genau"

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 // W-1: a confirmed name spreads to the same voice in other meetings.
 struct VoicePropagationTests {
@@ -119,7 +120,7 @@ struct VoicePropagationTests {
         try store.save(m.info, in: m.folder)
         try store.saveSummary(summary, in: m.folder)
         try store.saveTranscript(turns, in: m.folder)
-        try store.saveSpeakers(speakers, in: m.folder)
+        try store.saveSpeakers(speakers, in: m.folder, textOnly: Prefs.textOnly)
 
         let loaded = try #require(store.load(m.folder))
         let changes = VoicePropagation.plan(voices: [Self.sarah], sourceID: "src", in: [loaded], skip: [])
@@ -156,12 +157,12 @@ struct VoicePropagationTests {
         m.info.status = .done
         try store.save(m.info, in: m.folder)
         try store.saveSummary("- Speaker 2 agreed.", in: m.folder)
-        try store.saveSpeakers([Self.speaker("S2", embedding: Self.sarahPrint)], in: m.folder)
+        try store.saveSpeakers([Self.speaker("S2", embedding: Self.sarahPrint)], in: m.folder, textOnly: Prefs.textOnly)
         let loaded = try #require(store.load(m.folder))
         let undos = VoicePropagation.apply(
             VoicePropagation.plan(voices: [Self.sarah], sourceID: "src", in: [loaded], skip: []), sourceID: "src", store: store)
         // You renamed her by hand and edited the notes meanwhile.
-        try store.saveSpeakers([Self.speaker("S2", name: "Sara", source: .confirmed, embedding: Self.sarahPrint)], in: m.folder)
+        try store.saveSpeakers([Self.speaker("S2", name: "Sara", source: .confirmed, embedding: Self.sarahPrint)], in: m.folder, textOnly: Prefs.textOnly)
         try store.saveSummary("- Sara agreed, mostly.", in: m.folder)
         VoicePropagation.undo(undos, store: store)
         let now = try #require(store.load(m.folder))
@@ -177,10 +178,10 @@ struct VoicePropagationTests {
         var m = try store.create(startedAt: Date(), microphone: nil)
         m.info.status = .done
         try store.save(m.info, in: m.folder)
-        try store.saveSpeakers([Self.speaker("S2", embedding: Self.sarahPrint)], in: m.folder)
+        try store.saveSpeakers([Self.speaker("S2", embedding: Self.sarahPrint)], in: m.folder, textOnly: Prefs.textOnly)
         let changes = VoicePropagation.plan(voices: [Self.sarah], sourceID: "src", in: [try #require(store.load(m.folder))],
                                             skip: [])
-        try store.saveSpeakers([Self.speaker("S2", name: "Tom", source: .confirmed, embedding: Self.sarahPrint)], in: m.folder)
+        try store.saveSpeakers([Self.speaker("S2", name: "Tom", source: .confirmed, embedding: Self.sarahPrint)], in: m.folder, textOnly: Prefs.textOnly)
         #expect(VoicePropagation.apply(changes, sourceID: "src", store: store).isEmpty)
         #expect(store.load(m.folder)?.speakers.first?.name == "Tom")
     }

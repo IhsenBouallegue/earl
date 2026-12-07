@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 /// A rehearsal of the first-run window: the real window and flow, but a

@@ -1,105 +1,6 @@
+import EarlCore
 import Foundation
 
-enum PipelineError: LocalizedError {
-    case message(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .message(let m): return m
-        }
-    }
-}
-
-/// Appends lines to a log file from several tasks at once.
-final class LogFile: @unchecked Sendable {
-    private let handle: FileHandle?
-    private let lock = NSLock()
-
-    init(_ url: URL?) {
-        guard let url else { handle = nil; return }
-        if !FileManager.default.fileExists(atPath: url.path) {
-            FileManager.default.createFile(atPath: url.path, contents: nil)
-        }
-        handle = try? FileHandle(forWritingTo: url)
-        _ = try? handle?.seekToEnd()
-    }
-
-    func write(_ line: String) {
-        lock.withLock { try? handle?.write(contentsOf: Data((line + "\n").utf8)) }
-    }
-
-    deinit { try? handle?.close() }
-}
-
-enum ProcessRunner {
-    /// Runs an executable to completion, handing each line of stdout and stderr
-    /// to `onLine` as it arrives. Cancelling the task terminates the process.
-    static func run(_ executable: String, _ args: [String], log: URL? = nil,
-                    onLine: (@Sendable (_ line: String, _ isError: Bool) async -> Void)? = nil) async throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = args
-        let out = Pipe(), err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        let logFile = LogFile(log)
-        let name = URL(fileURLWithPath: executable).lastPathComponent
-        // Wait for the exit through terminationHandler: waitUntilExit() on a
-        // concurrency thread sometimes never returns once the process has ended.
-        let exited = AsyncStream<Void> { done in
-            process.terminationHandler = { _ in done.finish() }
-        }
-
-        try await withTaskCancellationHandler {
-            try process.run()
-            logFile.write("$ \(name) \(args.joined(separator: " "))")
-            await withTaskGroup(of: Void.self) { group in
-                for (pipe, isError) in [(out, false), (err, true)] {
-                    group.addTask {
-                        for await line in lines(of: pipe.fileHandleForReading) {
-                            logFile.write(line)
-                            await onLine?(line, isError)
-                        }
-                    }
-                }
-            }
-            for await _ in exited {}
-            try Task.checkCancellation()
-            guard process.terminationStatus == 0 else {
-                let hint = log.map { " See \($0.lastPathComponent) in the meeting folder." } ?? ""
-                throw PipelineError.message("\(name) failed (exit code \(process.terminationStatus)).\(hint)")
-            }
-        } onCancel: {
-            if process.isRunning { process.terminate() }
-        }
-    }
-
-    /// The lines of a pipe. Reads on a dispatch thread: `FileHandle.bytes`
-    /// blocks a Swift concurrency thread per pipe, and when those run out the
-    /// other pipe isn't drained and the process stalls on a full pipe.
-    private static func lines(of handle: FileHandle) -> AsyncStream<String> {
-        AsyncStream { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                var buffer = Data()
-                func emit(upTo end: Data.Index) {
-                    let line = String(decoding: buffer[buffer.startIndex..<end], as: UTF8.self)
-                    if !line.isEmpty { continuation.yield(line) }
-                }
-                while true {
-                    let chunk = handle.availableData
-                    if chunk.isEmpty { break }
-                    buffer.append(chunk)
-                    while let end = buffer.firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
-                        emit(upTo: end)
-                        buffer.removeSubrange(buffer.startIndex...end)
-                    }
-                }
-                emit(upTo: buffer.endIndex)
-                continuation.finish()
-            }
-        }
-    }
-}
 
 /// Transcribes a meeting folder's two audio tracks with whisper.cpp (or
 /// Parakeet Ultra) and merges them into speaker turns.
@@ -111,11 +12,11 @@ struct Transcriber {
     var language = Prefs.language
     /// Whisper's initial prompt: the vocabulary, as a natural sentence
     /// (R1-3, Q-1). `nil` means no `--prompt`.
-    var prompt: String? = WhisperPrompt.build()
+    var prompt: String? = VocabularyPrompt.build(vocabulary: Prefs.vocabularyTerms)
     /// Q-1: the terms `prompt` was built from, kept alongside it instead of
     /// re-parsed from the sentence. Used for `MeetingInfo.vocabularyTerms`
     /// and, tokenised, for echo detection and label stripping.
-    var promptTerms: [String] = WhisperPrompt.buildTerms()
+    var promptTerms: [String] = VocabularyPrompt.buildTerms(vocabulary: Prefs.vocabularyTerms)
     /// R2-2: tells voices apart on the call audio (and the mic, if asked). `nil` means off.
     var diarizer: Diarizer? = Prefs.separateSpeakers ? Diarizer() : nil
     var diarizeMic = Prefs.separateMicSpeakers
@@ -165,7 +66,7 @@ struct Transcriber {
         let log = folder.appendingPathComponent("whisper.log")
         // Q-1: from the terms, not the sentence — "talk", "about" etc. aren't
         // vocabulary and shouldn't count towards an echo or an invented label.
-        let promptWords = WhisperPrompt.words(in: promptTerms.joined(separator: ", "))
+        let promptWords = VocabularyPrompt.words(in: promptTerms.joined(separator: ", "))
 
         // Whisper wants 16 kHz mono 16-bit; that's also ~6x smaller than the raw capture.
         for (track, _) in Self.tracks {
@@ -233,10 +134,10 @@ struct Transcriber {
             }
             // Q-1: keeps the vocabulary in effect for the whole recording
             // without leaving room for Whisper's own text to condition on
-            // itself (see `WhisperPrompt.maxContext`). Applied on both
+            // itself (see `VocabularyPrompt.maxContext`). Applied on both
             // tracks, and even with no prompt: -mc 0 then just turns off
             // whisper.cpp's per-segment self-conditioning.
-            args += ["--carry-initial-prompt", "-mc", "\(WhisperPrompt.maxContext(for: prompt))"]
+            args += ["--carry-initial-prompt", "-mc", "\(VocabularyPrompt.maxContext(for: prompt))"]
             if let prompt {
                 // Biases Whisper towards the vocabulary's spellings (R1-3).
                 args += ["--prompt", prompt]
@@ -409,7 +310,7 @@ struct Transcriber {
             let text = seg.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty, !isNoise(text, promptWords: promptWords) else { return nil }
             // Q-1: an invented "Alex Weber:" at the start of a sentence, not real speech.
-            let stripped = WhisperPrompt.stripInventedLabels(text, promptWords: promptWords)
+            let stripped = VocabularyPrompt.stripInventedLabels(text, promptWords: promptWords)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !stripped.isEmpty else { return nil }
             return Turn(start: Double(seg.offsets.from) / 1000, end: Double(seg.offsets.to) / 1000,
@@ -445,7 +346,7 @@ struct Transcriber {
             let text = words.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !isNoise(text, promptWords: promptWords) else { return nil }
             // Q-1: an invented "Alex Weber:" at the start of a phrase, not real speech.
-            let stripped = WhisperPrompt.stripInventedLabels(text, promptWords: promptWords)
+            let stripped = VocabularyPrompt.stripInventedLabels(text, promptWords: promptWords)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !stripped.isEmpty else { return nil }
             // Drop the label's words too: SpeakerAssignment.split rebuilds the
@@ -482,7 +383,7 @@ struct Transcriber {
     private static func isNoise(_ text: String, promptWords: Set<String> = []) -> Bool {
         let pairs: [(Character, Character)] = [("[", "]"), ("(", ")"), ("*", "*")]
         return pairs.contains { text.first == $0.0 && text.last == $0.1 }
-            || WhisperPrompt.isEcho(text, promptWords: promptWords)
+            || VocabularyPrompt.isEcho(text, promptWords: promptWords)
     }
 
     /// `youSpans`: where R2-4's echo gate heard you on the mic; nil when it didn't run.

@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // S-2: the brief page, a small front page about a meeting that hasn't happened

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct SyntheticScoreTests {
     private func truth(echo: Bool = false) -> SyntheticTruth {

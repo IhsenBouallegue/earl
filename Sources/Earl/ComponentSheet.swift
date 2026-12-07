@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // U-1: every shared piece of the paper design on one page, so the foundation

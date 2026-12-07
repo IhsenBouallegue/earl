@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct AudioPlayerTests {
     // MARK: Seconds to frames

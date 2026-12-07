@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// Q-1: replays Earl's real processing on a copy of a meeting folder, driven
 /// by `tools/reprocess.sh <folder> [--no-notes]`, so before/after
@@ -104,12 +105,12 @@ struct ReprocessTool {
         }
 
         // The same prompt Earl would build for this meeting (R2-1, Q-1).
-        let attendeeTerms = WhisperPrompt.attendeeTerms(info.attendees ?? [])
+        let attendeeTerms = VocabularyPrompt.attendeeTerms(info.attendees ?? [], vocabulary: Prefs.vocabularyTerms)
         var transcriber = Transcriber()
         // EARL_REPROCESS_ENGINE=parakeetUltra: Parakeet Ultra instead of the setting.
         if let name = Self.env["EARL_REPROCESS_ENGINE"] { transcriber.engine = try #require(TranscriptionEngine(rawValue: name)) }
-        transcriber.prompt = WhisperPrompt.build(extraNames: attendeeTerms)
-        transcriber.promptTerms = WhisperPrompt.buildTerms(extraNames: attendeeTerms)
+        transcriber.prompt = VocabularyPrompt.build(extraNames: attendeeTerms, vocabulary: Prefs.vocabularyTerms)
+        transcriber.promptTerms = VocabularyPrompt.buildTerms(extraNames: attendeeTerms, vocabulary: Prefs.vocabularyTerms)
         transcriber.usedSpeakers = info.usedSpeakers
         // E-1 goldens: EARL_REPROCESS_NO_SEPARATION=1 runs without speaker
         // separation (Whisper's segment path); EARL_REPROCESS_WHISPER_CLI
@@ -138,7 +139,7 @@ struct ReprocessTool {
         let store = MeetingStore(root: folder.deletingLastPathComponent())
         try store.saveTranscript(output.turns, in: folder)
         var speakers = output.speakers
-        try store.saveSpeakers(speakers, in: folder)
+        try store.saveSpeakers(speakers, in: folder, textOnly: Prefs.textOnly)
 
         info.language = output.language
         info.vocabularyTerms = transcriber.promptTerms
@@ -166,7 +167,7 @@ struct ReprocessTool {
             speakers = SpeakerNameGuesser.apply(guesses, to: speakers)
             meeting.speakers = speakers
             do {
-                try store.saveSpeakers(speakers, in: folder)
+                try store.saveSpeakers(speakers, in: folder, textOnly: Prefs.textOnly)
             } catch {
                 print("[reprocess] saving speaker names failed: \(error.localizedDescription)")
             }
@@ -196,7 +197,7 @@ struct ReprocessTool {
         var summarizer = Summarizer()
         if let model = Self.model { summarizer.model = model }
         print("[reprocess] notes model: \(summarizer.model)")
-        summarizer.vocabulary = WhisperPrompt.fitting(Prefs.vocabularyTerms)
+        summarizer.vocabulary = VocabularyPrompt.fitting(Prefs.vocabularyTerms)
         summarizer.prompt.language = NotesLanguage.resolve(setting: Prefs.notesLanguage, detected: info.language)
         summarizer.prompt.userName = Self.userName
         let libraryPath = env["EARL_REPROCESS_LIBRARY"] ?? FileManager.default.homeDirectoryForCurrentUser.path + "/Meetings"

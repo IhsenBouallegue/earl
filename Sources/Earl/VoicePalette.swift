@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // U-1: one colour per voice, carried through faces, bubbles, name labels and

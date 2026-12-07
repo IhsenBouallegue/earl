@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 struct MeetingsView: View {

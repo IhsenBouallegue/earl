@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // R3-5: the live stage's faces on transcript badges and speaker chips. A voice

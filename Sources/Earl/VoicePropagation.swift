@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 // W-1: name a voice once, everywhere. When you confirm a name and voice
@@ -147,7 +148,7 @@ enum VoicePropagation {
                 speakers[i] = old
             }
             do {
-                if speakers != meeting.speakers { try store.saveSpeakers(speakers, in: meeting.folder) }
+                if speakers != meeting.speakers { try store.saveSpeakers(speakers, in: meeting.folder, textOnly: Prefs.textOnly) }
                 meeting.speakers = speakers
                 if meeting.summary == u.summaryAfter, u.summaryBefore != u.summaryAfter {
                     try store.saveSummary(u.summaryBefore, in: meeting.folder)

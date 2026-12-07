@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct GlobalShortcutTests {
     @Test func displaysInMenuOrder() {

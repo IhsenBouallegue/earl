@@ -1,3 +1,4 @@
+import EarlCore
 import Accelerate
 import AVFoundation
 import CoreAudio

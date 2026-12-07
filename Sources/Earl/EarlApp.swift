@@ -1,3 +1,4 @@
+import EarlCore
 import SwiftUI
 
 /// Opening Earl (Finder, Spotlight, Dock) shows the Meetings window, so the app

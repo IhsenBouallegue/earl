@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// V-1: stretched words and silent call tracks.
 struct VoiceQualityTests {

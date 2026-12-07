@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 struct NextMeetingTests {
     static var utc: Calendar {

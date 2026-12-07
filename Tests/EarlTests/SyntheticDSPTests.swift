@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// Fast checks of the synthetic-meeting building blocks (T-1). The full
 /// generator runs in `SyntheticMeetingTests` with EARL_SYNTH=1.

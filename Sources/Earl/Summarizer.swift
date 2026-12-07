@@ -1,3 +1,4 @@
+import EarlCore
 import Foundation
 
 /// A model as reported by the local AI server.
@@ -40,7 +41,7 @@ struct Summarizer {
     /// eval against a llama-server started by hand, D-3 Task 5).
     var fixedContext: Int?
     /// Terms whose spelling the notes should follow (R1-3).
-    var vocabulary = WhisperPrompt.fitting(Prefs.vocabularyTerms)
+    var vocabulary = VocabularyPrompt.fitting(Prefs.vocabularyTerms)
 
     /// The words sent for notes (R2-7).
     var prompt = NotesPrompt()

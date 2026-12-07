@@ -5,11 +5,11 @@ import Foundation
 // misspellings of names ("Mathias" for Matthias, "Asan" for Ahsan), so real
 // guesses were dropped or never mapped to the invited attendee.
 
-enum NameMatch {
+package enum NameMatch {
     /// Whether `spoken`, a single word said in the transcript, could be `name`
     /// (usually a first name): equal once diacritics and case are gone, a
     /// short form of it, or one of whisper's near-miss spellings.
-    static func matches(spoken: String, name: String) -> Bool {
+    package static func matches(spoken: String, name: String) -> Bool {
         let s = normalize(spoken), n = normalize(name)
         guard !s.isEmpty, !n.isEmpty else { return false }
         if s == n { return true }
@@ -36,7 +36,7 @@ enum NameMatch {
     /// Frequent English and German words of 3+ letters that start like a
     /// first name. Only fuzzy matches are blocked; "Will" said as a name at
     /// the start of a line still needs the exact name.
-    static let commonWords: Set<String> = [
+    package static let commonWords: Set<String> = [
         "the", "then", "them", "they", "there", "these", "this", "that", "than", "thanks", "thank",
         "and", "are", "was", "were", "will", "with", "what", "when", "where", "who", "why", "yes",
         "but", "can", "could", "did", "does", "don", "for", "from", "have", "has", "had", "here",
@@ -53,7 +53,7 @@ enum NameMatch {
 
     /// Lowercased, with diacritics folded away (é→e, ö→o) and ß spelled ss,
     /// since Unicode's own folding leaves ß alone.
-    static func normalize(_ s: String) -> String {
+    package static func normalize(_ s: String) -> String {
         s.replacingOccurrences(of: "ß", with: "ss")
             .folding(options: .diacriticInsensitive, locale: nil)
             .lowercased()

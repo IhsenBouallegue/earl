@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 @testable import Earl
+@testable import EarlCore
 
 /// R3-5: which face each speaker's badge shows.
 struct AvatarBadgeTests {
