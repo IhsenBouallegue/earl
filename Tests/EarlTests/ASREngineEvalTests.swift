@@ -253,92 +253,11 @@ struct ASREngineEvalTests {
     }
 }
 
-/// Parakeet TDT v3 through FluidAudio, producing the same phrases Whisper's
-/// word-level output does, so diarization and cleanup run unchanged.
-struct ParakeetEngine {
-    let manager: AsrManager
-
-    /// `ultra`: Moondream's post-trained v3 (FluidAudio 0.17.3+), same
-    /// tokenizer and decoding; anything else is v3.
-    static func load(from dir: URL, ultra: Bool = false) async throws -> ParakeetEngine {
-        let repo: Repo = ultra ? .parakeetUltra : .parakeetV3
-        let models = try await AsrModels.downloadAndLoad(to: dir.appendingPathComponent(repo.folderName),
-                                                         version: ultra ? .ultra : .v3)
-        return ParakeetEngine(manager: AsrManager(config: .default, models: models))
-    }
-
-    /// `EARL_EVAL_MIC_GATE` (`vad`, `level` or `vad+level`): what the mic
-    /// keeps before Parakeet hears it. Whisper runs with Silero VAD; Parakeet
-    /// otherwise gets the raw mic, and on a headset turns the call leaking
-    /// into it, 40 dB under the wearer's voice, into made-up words.
+/// The evaluation's side of `ParakeetEngine` (Sources/Earl/Parakeet.swift).
+extension ParakeetEngine {
+    /// `EARL_EVAL_MIC_GATE` (`vad`, `level` or `vad+level`): the mic gate the
+    /// evaluation runs Parakeet with; the app always uses `.app`.
     static let micGate = ProcessInfo.processInfo.environment["EARL_EVAL_MIC_GATE"] ?? ""
-
-    func words(_ audio: URL, gate: String = "") async throws -> [TimedWord] {
-        var state = TdtDecoderState.make(decoderLayers: 2)
-        let result: ASRResult
-        if gate.isEmpty {
-            result = try await manager.transcribe(audio, decoderState: &state)
-        } else {
-            let samples = try await Self.gated(try AudioConverter().resampleAudioFile(audio), gate: gate)
-            result = try await manager.transcribe(samples, decoderState: &state)
-        }
-        return buildWordTimings(from: result.tokenTimings ?? []).map {
-            TimedWord(text: " " + $0.word, start: $0.startTime, end: $0.endTime)
-        }
-    }
-
-    /// Silences what the gate drops, so timings stay those of the track.
-    /// `vad`: Silero's speech regions. `level`: regions (Silero's, or 1 s
-    /// windows without it) more than 25 dB under the track's loud speech
-    /// (its 90th percentile) are dropped.
-    static func gated(_ samples: [Float], gate: String) async throws -> [Float] {
-        let rate = 16000.0
-        var regions: [(start: Int, end: Int)]
-        if gate.contains("vad") {
-            let vad = try await VadManager()
-            regions = try await vad.segmentSpeech(samples).map {
-                (max(0, Int($0.startTime * rate)), min(samples.count, Int($0.endTime * rate)))
-            }
-        } else {
-            regions = stride(from: 0, to: samples.count, by: Int(rate)).map { ($0, min(samples.count, $0 + Int(rate))) }
-        }
-        if gate.contains("level") {
-            func db(_ r: (start: Int, end: Int)) -> Double {
-                guard r.end > r.start else { return -120 }
-                var sum = 0.0
-                for i in r.start..<r.end { sum += Double(samples[i] * samples[i]) }
-                return 10 * log10(max(sum / Double(r.end - r.start), 1e-12))
-            }
-            let levels = regions.map(db)
-            let loud = levels.sorted()[Int(Double(levels.count - 1) * 0.9)]
-            regions = zip(regions, levels).filter { $0.1 > loud - 25 }.map(\.0)
-        }
-        var out = [Float](repeating: 0, count: samples.count)
-        for r in regions where r.end > r.start { out.replaceSubrange(r.start..<r.end, with: samples[r.start..<r.end]) }
-        let kept = regions.reduce(0) { $0 + $1.end - $1.start }
-        print(String(format: "[asr] mic gate %@: kept %.0f of %.0f s in %d regions", gate, Double(kept) / rate,
-                     Double(samples.count) / rate, regions.count))
-        return out
-    }
-
-    /// Groups words the way `Transcriber.parsePhrases` does: a new phrase
-    /// after a pause of a second, a sentence end, or 200 characters.
-    static func phrases(_ words: [TimedWord], speaker: String) -> [Phrase] {
-        var groups: [[TimedWord]] = []
-        for word in words {
-            if let last = groups.last?.last, word.start - last.end < 1, let end = last.text.last, !".?!".contains(end),
-               groups[groups.count - 1].reduce(0, { $0 + $1.text.count }) < 200 {
-                groups[groups.count - 1].append(word)
-            } else {
-                groups.append([word])
-            }
-        }
-        return groups.map { words in
-            let text = words.map(\.text).joined().trimmingCharacters(in: .whitespaces)
-            return Phrase(turn: Turn(start: words[0].start, end: words[words.count - 1].end, speaker: speaker, text: text),
-                          words: words)
-        }
-    }
 
     /// Both tracks of a meeting folder, the call track diarized, as
     /// `Transcriber.transcribe` does with Whisper.
@@ -349,7 +268,7 @@ struct ParakeetEngine {
             let audio = folder.appendingPathComponent("\(track)-16k.wav")
             guard FileManager.default.fileExists(atPath: audio.path) else { continue }
             async let diarized: Earl.Diarization? = speaker == "Them" ? try await diarizer?.run(audio: audio) : nil
-            let phrases = phrases(try await engine.words(audio, gate: speaker == "Me" ? micGate : ""), speaker: speaker)
+            let phrases = phrases(try await engine.words(audio, gate: speaker == "Me" ? MicGate(micGate) : nil), speaker: speaker)
             // A silent call track (an in-person meeting) has no voices to find.
             let result: Earl.Diarization?
             do { result = try await diarized } catch OfflineDiarizationError.noSpeechDetected { result = nil }

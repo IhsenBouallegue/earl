@@ -101,9 +101,10 @@ enum ProcessRunner {
     }
 }
 
-/// Transcribes a meeting folder's two audio tracks with whisper.cpp and merges
-/// them into speaker turns.
+/// Transcribes a meeting folder's two audio tracks with whisper.cpp (or
+/// Parakeet Ultra) and merges them into speaker turns.
 struct Transcriber {
+    var engine = TranscriptionEngine.current
     var whisperPath = Prefs.whisperPath
     var modelPath = Prefs.whisperModel
     var vadModelPath = Prefs.vadModel
@@ -149,11 +150,17 @@ struct Transcriber {
 
     func transcribe(folder: URL, onEvent: @escaping @MainActor (Event) -> Void) async throws -> Output {
         let fm = FileManager.default
-        guard fm.isExecutableFile(atPath: whisperPath) else {
-            throw PipelineError.message("Earl's transcriber is missing (\(whisperPath)). Install Earl again from the latest download.")
-        }
-        guard fm.fileExists(atPath: modelPath) else {
-            throw PipelineError.message("Whisper model not found at \(modelPath). Choose or download one under the hood.")
+        if engine == .parakeetUltra {
+            guard ParakeetEngine.isInstalled else {
+                throw PipelineError.message("Parakeet Ultra isn't downloaded. Download it or choose a Whisper model under the hood.")
+            }
+        } else {
+            guard fm.isExecutableFile(atPath: whisperPath) else {
+                throw PipelineError.message("Earl's transcriber is missing (\(whisperPath)). Install Earl again from the latest download.")
+            }
+            guard fm.fileExists(atPath: modelPath) else {
+                throw PipelineError.message("Whisper model not found at \(modelPath). Choose or download one under the hood.")
+            }
         }
         let log = folder.appendingPathComponent("whisper.log")
         // Q-1: from the terms, not the sentence — "talk", "about" etc. aren't
@@ -181,6 +188,11 @@ struct Transcriber {
         // for playback.
         let echo = try await removeEcho(folder: folder, log: log, onEvent: onEvent)
         defer { if let cleaned = echo?.result?.cleaned { try? fm.removeItem(at: cleaned) } }
+
+        // Loaded once for both tracks: after the first compile for the
+        // Neural Engine (about a minute, once), loading takes a tenth of a second.
+        let parakeet = engine == .parakeetUltra ? try await ParakeetEngine.load() : nil
+        if parakeet != nil { LogFile(log).write("Transcribing with \(ParakeetEngine.modelName) on the Neural Engine.") }
 
         var segments: [Turn] = []
         var detectedLanguage: String?
@@ -211,7 +223,7 @@ struct Transcriber {
             // hands whisper the whole quiet-free stretch) and `buildTurns`
             // stamps all of it at the start, cutting the other side's
             // sentences in half.
-            let wordLevel = diarizer != nil || speaker == "Me"
+            let wordLevel = diarizer != nil || speaker == "Me" || parakeet != nil
             var args = ["-m", modelPath, "-f", pcm.path, "-l", language, "-oj", "-of", outBase.path, "-np", "-pp",
                         "-t", "\(min(8, max(2, ProcessInfo.processInfo.activeProcessorCount / 2)))"]
             if fm.fileExists(atPath: vadModelPath) {
@@ -248,18 +260,34 @@ struct Transcriber {
                 }
             }()
 
-            try await ProcessRunner.run(whisperPath, args, log: log) { line, isError in
-                if isError {
-                    if let p = Self.parseProgress(line) { await onEvent(.progress(p)) }
-                    if let lang = Self.parseLanguage(line) { await onEvent(.language(lang)) }
-                } else if let seg = Self.parseSegment(line, speaker: speaker, promptWords: promptWords) {
-                    await onEvent(.segment(seg))
+            // Parakeet: the same phrases Whisper's word-level output gives,
+            // with the mic gated so a headset's leaking call isn't transcribed.
+            var parakeetWords: (phrases: [Phrase], language: String?)?
+            if let parakeet {
+                await onEvent(.progress(0))
+                let words = try await parakeet.words(pcm, gate: speaker == "Me" ? .app : nil)
+                let phrases = ParakeetEngine.phrases(words, speaker: speaker)
+                for phrase in phrases { await onEvent(.segment(phrase.turn)) }
+                await onEvent(.progress(1))
+                let text = phrases.map(\.turn.text).joined(separator: " ")
+                parakeetWords = (phrases, text.isEmpty ? nil : ParakeetEngine.language(of: text))
+            } else {
+                try await ProcessRunner.run(whisperPath, args, log: log) { line, isError in
+                    if isError {
+                        if let p = Self.parseProgress(line) { await onEvent(.progress(p)) }
+                        if let lang = Self.parseLanguage(line) { await onEvent(.language(lang)) }
+                    } else if let seg = Self.parseSegment(line, speaker: speaker, promptWords: promptWords) {
+                        await onEvent(.segment(seg))
+                    }
                 }
             }
             let json = outBase.appendingPathExtension("json")
+            func phrases() throws -> (phrases: [Phrase], language: String?) {
+                try parakeetWords ?? Self.parsePhrases(json, speaker: speaker, promptWords: promptWords)
+            }
             let parsed: (turns: [Turn], language: String?)
             if diarizer != nil {
-                let words = try Self.parsePhrases(json, speaker: speaker, promptWords: promptWords)
+                let words = try phrases()
                 parsed = (words.phrases.map(\.turn), words.language)
                 await onEvent(.diarizing(speaker: speaker))
                 let (outcome, seconds) = await diarized!
@@ -284,7 +312,7 @@ struct Transcriber {
                     segments += TranscriptCleanup.clean(parsed.turns) // Q-1
                 }
             } else if wordLevel {
-                let words = try Self.parsePhrases(json, speaker: speaker, promptWords: promptWords)
+                let words = try phrases()
                 parsed = (words.phrases.map(\.turn), words.language)
                 segments += TranscriptCleanup.clean(parsed.turns) // Q-1
             } else {

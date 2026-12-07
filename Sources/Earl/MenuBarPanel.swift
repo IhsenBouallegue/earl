@@ -302,7 +302,7 @@ struct EngineStatusLine: View {
     }
 
     private var models: String {
-        let whisper = WhisperModelOption.displayName(forPath: Prefs.whisperModel)
+        let whisper = TranscriptionEngine.currentModelName
         guard Prefs.summariesEnabled else { return whisper }
         let model = engine.notesModel
         let llm = model.split(separator: "/").last.map(String.init) ?? model

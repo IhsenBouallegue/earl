@@ -352,8 +352,7 @@ final class AppState: ObservableObject {
         updateJob(id) { $0.startedAt = Date() }
         do {
             if kind == .full {
-                let modelPath = Prefs.whisperModel
-                let modelName = WhisperModelOption.displayName(forPath: modelPath)
+                let modelName = TranscriptionEngine.currentModelName
                 updateJob(id) {
                     $0.step = .transcribing
                     $0.model = modelName

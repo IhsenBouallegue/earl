@@ -148,8 +148,10 @@ final class Engine: ObservableObject {
 
     /// What's left before the first meeting, as SetupGuide sees it.
     var setupState: SetupState {
-        SetupState(transcriberPresent: whisperInstalled,
-                   whisperModelPresent: FileManager.default.fileExists(atPath: Prefs.whisperModel),
+        // With Parakeet Ultra chosen and downloaded, Whisper isn't needed.
+        let parakeet = TranscriptionEngine.current == .parakeetUltra && ParakeetEngine.isInstalled
+        return SetupState(transcriberPresent: whisperInstalled || parakeet,
+                   whisperModelPresent: parakeet || FileManager.default.fileExists(atPath: Prefs.whisperModel),
                    vadPresent: vadInstalled, speakerModelsPresent: Diarizer().isInstalled,
                    microphone: microphone, microphoneRestricted: microphoneRestricted,
                    screenAudio: screenAudio, screenAudioAskedThisRun: screenAudioAskedThisRun,

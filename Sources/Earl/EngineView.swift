@@ -10,6 +10,8 @@ struct EngineView: View {
     @AppStorage(Prefs.Key.keepAudio, store: Prefs.defaults) private var keepAudio = true
     @AppStorage(Prefs.Key.textOnly, store: Prefs.defaults) private var textOnly = false // P-1
     @AppStorage(Prefs.Key.whisperModel, store: Prefs.defaults) private var whisperModel = Prefs.defaultWhisperModel
+    @AppStorage(Prefs.Key.transcriptionEngine, store: Prefs.defaults) private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
+    @ObservedObject private var parakeet = ParakeetModel.shared
     @AppStorage(Prefs.Key.language, store: Prefs.defaults) private var language = Prefs.defaultLanguage
     @AppStorage(Prefs.Key.summariesEnabled, store: Prefs.defaults) private var summariesEnabled = true
     @AppStorage(Prefs.Key.llmURL, store: Prefs.defaults) private var llmURL = Prefs.defaultLLMURL
@@ -92,7 +94,8 @@ struct EngineView: View {
             stage("Record", icon: "mic", detail: "Mic + call audio",
                   status: recordingOK ? .ok : .attention, statusText: recordingOK ? "Ready" : "Needs permission")
             arrow
-            stage("Transcribe", icon: "waveform", detail: WhisperModelOption.displayName(forPath: whisperModel),
+            stage("Transcribe", icon: "waveform",
+                  detail: usesParakeet ? ParakeetEngine.modelName : WhisperModelOption.displayName(forPath: whisperModel),
                   status: whisperOK ? .ok : .attention, statusText: whisperOK ? "Ready" : "Not set up")
             arrow
             stage("Summarize", icon: "sparkles", detail: summariesEnabled ? shortModel : "Off",
@@ -128,7 +131,11 @@ struct EngineView: View {
     }
 
     private var recordingOK: Bool { engine.microphone == .granted && engine.screenAudio == .granted }
-    private var whisperOK: Bool { engine.whisperInstalled && FileManager.default.fileExists(atPath: whisperModel) }
+    private var usesParakeet: Bool { transcriptionEngine == TranscriptionEngine.parakeetUltra.rawValue }
+    private var whisperOK: Bool {
+        usesParakeet ? parakeet.installedBytes != nil
+            : engine.whisperInstalled && FileManager.default.fileExists(atPath: whisperModel)
+    }
     private var shortModel: String {
         if case .builtIn(let m) = engine.notesBackend { return m.displayName } // D-3: "Qwen3.5 9B", not its id
         let model = engine.notesModel
@@ -177,39 +184,96 @@ struct EngineView: View {
 
     private var transcriptionCard: some View {
         Card(title: "Transcription",
-             subtitle: engine.whisperInstalled
+             subtitle: usesParakeet
+                ? "Parakeet Ultra on the Neural Engine, which keeps the Mac cool and quiet."
+                : engine.whisperInstalled
                 ? "whisper.cpp \(engine.whisperVersion ?? "") on the GPU, with silence detection \(engine.vadInstalled ? "on" : "unavailable")."
                 : "The transcriber is missing. Install Earl again from the latest download.") {
             VStack(spacing: 2) {
+                parakeetRow
                 ForEach(WhisperModelOption.all) { option in
                     whisperRow(option)
                 }
             }
 
+            if let error = parakeet.error {
+                StatusLabel(kind: .attention, text: error).font(.settingsNote)
+            }
             if let error = engine.whisperDownloadFailure {
                 StatusLabel(kind: .attention, text: error).font(.settingsNote)
             }
 
             SettingsRule()
 
-            HStack {
-                Text("Spoken language").font(.settingsRow)
-                Spacer()
-                Picker("Spoken language", selection: $language) {
-                    ForEach(Prefs.languages, id: \.code) { Text($0.name).tag($0.code) }
+            if usesParakeet {
+                Text("Parakeet Ultra finds the language by itself, sentence by sentence, in 25 European languages.")
+                    .font(.settingsNote)
+                    .foregroundStyle(Paper.inkMuted)
+            } else {
+                HStack {
+                    Text("Spoken language").font(.settingsRow)
+                    Spacer()
+                    Picker("Spoken language", selection: $language) {
+                        ForEach(Prefs.languages, id: \.code) { Text($0.name).tag($0.code) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                .labelsHidden()
-                .fixedSize()
+                Text("Automatic detection picks one language per track. Choose one if your meetings mix languages.")
+                    .font(.settingsNote)
+                    .foregroundStyle(Paper.inkMuted)
             }
-            Text("Automatic detection picks one language per track. Choose one if your meetings mix languages.")
-                .font(.settingsNote)
-                .foregroundStyle(Paper.inkMuted)
         }
+    }
+
+    /// Parakeet Ultra, a row like the Whisper models' below it.
+    private var parakeetRow: some View {
+        let installed = parakeet.installedBytes
+        return ListRow(selected: usesParakeet) {
+            RadioMark(selected: usesParakeet)
+                .opacity(installed == nil ? 0.35 : 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ParakeetEngine.modelName).font(.settingsRowTitle)
+                Text(ParakeetEngine.note).font(.settingsNote).foregroundStyle(Paper.inkMuted)
+            }
+            Spacer()
+            if let progress = parakeet.progress {
+                ProgressView(value: progress).frame(width: 80)
+                Text("\(Int(progress * 100))%").font(.settingsNote.monospacedDigit()).foregroundStyle(Paper.inkMuted)
+                Button {
+                    parakeet.cancel()
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .help("Cancel download")
+            } else if let bytes = installed {
+                Text(Format.bytes(bytes)).font(.settingsNote.monospacedDigit()).foregroundStyle(Paper.inkMuted)
+                if !usesParakeet {
+                    Button {
+                        parakeet.delete()
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Paper.inkMuted)
+                    .help("Move \(ParakeetEngine.modelName) to the Trash")
+                }
+            } else {
+                Button("Download \(ParakeetEngine.approxSize)") { parakeet.download() }
+                    .buttonStyle(.paperSecondary)
+                    .controlSize(.small)
+            }
+        }
+        .onTapGesture {
+            if installed != nil { transcriptionEngine = TranscriptionEngine.parakeetUltra.rawValue }
+        }
+        .onAppear { parakeet.refresh() }
     }
 
     private func whisperRow(_ option: WhisperModelOption) -> some View {
         let installed = engine.installedModels[option.file]
-        let selected = whisperModel == option.path
+        let selected = !usesParakeet && whisperModel == option.path
         let progress = engine.downloads[option.file]
 
         return ListRow(selected: selected) {
@@ -249,7 +313,10 @@ struct EngineView: View {
             }
         }
         .onTapGesture {
-            if installed != nil { whisperModel = option.path }
+            if installed != nil {
+                whisperModel = option.path
+                transcriptionEngine = TranscriptionEngine.whisper.rawValue
+            }
         }
     }
 

@@ -106,6 +106,8 @@ struct ReprocessTool {
         // The same prompt Earl would build for this meeting (R2-1, Q-1).
         let attendeeTerms = WhisperPrompt.attendeeTerms(info.attendees ?? [])
         var transcriber = Transcriber()
+        // EARL_REPROCESS_ENGINE=parakeetUltra: Parakeet Ultra instead of the setting.
+        if let name = Self.env["EARL_REPROCESS_ENGINE"] { transcriber.engine = try #require(TranscriptionEngine(rawValue: name)) }
         transcriber.prompt = WhisperPrompt.build(extraNames: attendeeTerms)
         transcriber.promptTerms = WhisperPrompt.buildTerms(extraNames: attendeeTerms)
         transcriber.usedSpeakers = info.usedSpeakers
