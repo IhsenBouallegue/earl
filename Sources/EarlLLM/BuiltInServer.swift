@@ -1,8 +1,5 @@
 import EarlCore
-import EarlAudio
 import EarlStages
-import EarlWhisper
-import EarlFluid
 import Darwin
 import Foundation
 import os
@@ -11,7 +8,7 @@ import os
 /// Earl.app/Contents/Helpers, run on demand for colleagues without LM Studio
 /// or Ollama. Listens on 127.0.0.1 only, and stops after five idle minutes.
 /// The running llama-server, as BuiltInServer sees it (a fake in tests).
-protocol ServerProcess: AnyObject {
+package protocol ServerProcess: AnyObject {
     var isRunning: Bool { get }
     var processIdentifier: Int32 { get }
     func terminate()
@@ -19,30 +16,36 @@ protocol ServerProcess: AnyObject {
 
 extension Process: ServerProcess {}
 
-actor BuiltInServer {
-    static let shared = BuiltInServer(executable: Prefs.bundledHelper("llama-server"),
-                                      pidFile: Prefs.supportDir.appendingPathComponent("llama-server.pid"),
-                                      log: Prefs.supportDir.appendingPathComponent("llama-server.log"))
+package actor BuiltInServer {
+    package static let notDownloaded = "The notes writer isn't downloaded yet."
+    package static let stopped = "The built-in notes writer stopped. Try again."
+    package static let idleLimit: TimeInterval = 5 * 60
 
-    static let notDownloaded = "The notes writer isn't downloaded yet."
-    static let stopped = "The built-in notes writer stopped. Try again."
-    static let idleLimit: TimeInterval = 5 * 60
+    package struct Running: Equatable {
+        package var model: String
+        package var context: Int
 
-    struct Running: Equatable {
-        var model: String
-        var context: Int
+        package init(model: String, context: Int) {
+            self.model = model
+            self.context = context
+        }
     }
 
     /// Where to send requests, and the key they need (a new one per start).
-    struct Endpoint: Equatable, Sendable {
-        var url: String
-        var key: String
+    package struct Endpoint: Equatable, Sendable {
+        package var url: String
+        package var key: String
+
+        package init(url: String, key: String) {
+            self.url = url
+            self.key = key
+        }
     }
 
     /// Starts the executable with these arguments and environment.
-    typealias Launcher = @Sendable (_ arguments: [String], _ environment: [String: String]) throws -> any ServerProcess
+    package typealias Launcher = @Sendable (_ arguments: [String], _ environment: [String: String]) throws -> any ServerProcess
     /// True once `GET <root>/health` answers 200.
-    typealias HealthCheck = @Sendable (_ root: String) async -> Bool
+    package typealias HealthCheck = @Sendable (_ root: String) async -> Bool
 
     private let executable: String?
     private let pidFile: URL
@@ -59,8 +62,8 @@ actor BuiltInServer {
     private var lastUse = Date()
     private var inFlight = 0 { didSet { let n = inFlight; Self.leaseCount.withLock { $0 = n } } }
     /// D-4: a mirror of `inFlight` that anyone may read without awaiting; an update never installs under a lease.
-    nonisolated static let leaseCount = OSAllocatedUnfairLock(initialState: 0)
-    nonisolated static var isServing: Bool { leaseCount.withLock { $0 > 0 } }
+    package nonisolated static let leaseCount = OSAllocatedUnfairLock(initialState: 0)
+    package nonisolated static var isServing: Bool { leaseCount.withLock { $0 > 0 } }
     /// Callers waiting for every request to finish before a restart.
     private var drained: [CheckedContinuation<Void, Never>] = []
     /// The restart they're waiting for; new requests wait for it too.
@@ -69,10 +72,13 @@ actor BuiltInServer {
     private var orphanCleared = false
     /// True while Earl is processing a meeting; set by AppState.
     private var appBusy: (@MainActor @Sendable () -> Bool)?
+    /// Where the built-in models' files are (`llm/` inside it).
+    package nonisolated let modelsDir: URL
 
-    init(executable: String?, pidFile: URL, log: URL,
+    package init(executable: String?, pidFile: URL, log: URL, modelsDir: URL,
          launch: Launcher? = nil, healthy: HealthCheck? = nil) {
         self.executable = executable
+        self.modelsDir = modelsDir
         self.pidFile = pidFile
         self.log = log
         self.launch = launch ?? { arguments, environment in
@@ -99,7 +105,7 @@ actor BuiltInServer {
     /// The command line: local only, the model's whole context, one request at a
     /// time, and errors only in the log (its info level names what's being written up).
     /// `extra`: the model's own flags (BuiltInModel.serverFlags).
-    static func arguments(model: String, context: Int, port: Int, extra: [String] = []) -> [String] {
+    package static func arguments(model: String, context: Int, port: Int, extra: [String] = []) -> [String] {
         ["-m", model, "-c", String(context), "--host", "127.0.0.1", "--port", String(port),
          "-ngl", "999", "-fa", "on", "--jinja", "--no-webui", "-np", "1", "--log-verbosity", "1"] + extra
     }
@@ -108,34 +114,34 @@ actor BuiltInServer {
     /// can't use the server), no /slots (it shows the meeting being written up),
     /// and answers to browsers only from localhost pages (llama-server allows every
     /// origin by default).
-    static func environment(_ base: [String: String], apiKey: String) -> [String: String] {
+    package static func environment(_ base: [String: String], apiKey: String) -> [String: String] {
         base.merging(["LLAMA_ARG_CORS_ORIGINS": "localhost", "LLAMA_ARG_ENDPOINT_SLOTS": "0",
                       "LLAMA_API_KEY": apiKey]) { _, new in new }
     }
 
     /// 32 random bytes, hex.
-    static func newKey() -> String {
+    package static func newKey() -> String {
         var g = SystemRandomNumberGenerator()
         return (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &g)) }.joined()
     }
 
-    static func canReuse(_ running: Running?, model: String, context: Int) -> Bool {
+    package static func canReuse(_ running: Running?, model: String, context: Int) -> Bool {
         guard let running else { return false }
         return running.model == model && running.context >= context
     }
 
-    static func shouldStop(lastUse: Date, now: Date, inFlight: Int, appBusy: Bool) -> Bool {
+    package static func shouldStop(lastUse: Date, now: Date, inFlight: Int, appBusy: Bool) -> Bool {
         inFlight == 0 && !appBusy && now.timeIntervalSince(lastUse) >= idleLimit
     }
 
-    func setAppBusy(_ check: @escaping @MainActor @Sendable () -> Bool) {
+    package func setAppBusy(_ check: @escaping @MainActor @Sendable () -> Bool) {
         appBusy = check
     }
 
     // MARK: Running
 
-    static let waiting = "Waiting for the notes writer…"
-    static let startingStatus = "Starting the built-in notes writer…"
+    package static let waiting = "Waiting for the notes writer…"
+    package static let startingStatus = "Starting the built-in notes writer…"
 
     /// Returns the endpoint of a server for `model` with at least `context`
     /// tokens, starting one if needed, **with a lease taken** in the same actor
@@ -150,7 +156,7 @@ actor BuiltInServer {
     /// callers (and `end()`) into the actor, so a check made before it is stale
     /// after it. The only awaits here are the waits themselves, each followed by
     /// `continue` to look again; status messages go out without waiting.
-    func ensure(model: URL, context: Int,
+    package func ensure(model: URL, context: Int,
                 status: (@Sendable (String) async -> Void)? = nil) async throws -> Endpoint {
         // Sent in order, never awaited here.
         var lastStatus: Task<Void, Never>?
@@ -210,13 +216,13 @@ actor BuiltInServer {
     }
 
     /// The restart that serves both: the larger context for the same model; else the newer request.
-    static func merged(_ pending: Running?, _ want: Running) -> Running {
+    package static func merged(_ pending: Running?, _ want: Running) -> Running {
         guard let pending, pending.model == want.model else { return want }
         return Running(model: want.model, context: max(pending.context, want.context))
     }
 
     /// Once per launch, before the first start: a server left by a crash goes.
-    func clearOrphan() {
+    package func clearOrphan() {
         guard !orphanCleared else { return }
         orphanCleared = true
         Self.killOrphan(pidFile: pidFile)
@@ -226,7 +232,7 @@ actor BuiltInServer {
         guard FileManager.default.fileExists(atPath: want.model) else { throw PipelineError.message(Self.notDownloaded) }
         let port = try Self.freePort()
         let key = Self.newKey()
-        let extra = BuiltInModel.known.first { $0.path.path == want.model }?.serverFlags ?? []
+        let extra = BuiltInModel.known.first { $0.path(in: modelsDir).path == want.model }?.serverFlags ?? []
         let p = try launch(Self.arguments(model: want.model, context: want.context, port: port, extra: extra),
                            Self.environment(ProcessInfo.processInfo.environment, apiKey: key))
         process = p
@@ -273,7 +279,7 @@ actor BuiltInServer {
     }
 
     /// Stops the server and deletes its log, unless a failed start needs it read.
-    func stop(keepLog: Bool = false) {
+    package func stop(keepLog: Bool = false) {
         if !keepLog { try? FileManager.default.removeItem(at: log) }
         idleTimer?.cancel()
         idleTimer = nil
@@ -296,7 +302,7 @@ actor BuiltInServer {
     // MARK: Idle
 
     /// A lease from `ensure` ends; while any is held, the server never stops or restarts.
-    func end() {
+    package func end() {
         inFlight = max(0, inFlight - 1)
         lastUse = Date()
         if inFlight == 0 {
@@ -307,25 +313,25 @@ actor BuiltInServer {
     }
 
     /// The model file the server is running now, if it is.
-    var runningModel: String? { process?.isRunning == true ? running?.model : nil }
+    package var runningModel: String? { process?.isRunning == true ? running?.model : nil }
 
     /// D-3: its model was deleted. Stop at once when nothing uses the server
     /// (no request, no meeting being processed); else the idle stop does it.
-    func stopUnlessBusy() async {
+    package func stopUnlessBusy() async {
         guard process != nil else { return }
         let busy = await appBusy?() ?? false
         if Self.canStopNow(inFlight: inFlight, appBusy: busy) { stop() }
     }
 
-    static func canStopNow(inFlight: Int, appBusy: Bool) -> Bool { inFlight == 0 && !appBusy }
+    package static func canStopNow(inFlight: Int, appBusy: Bool) -> Bool { inFlight == 0 && !appBusy }
 
     /// D-3: a recording starts on a Mac of 16 GB or less; an idle server's
     /// memory goes back to transcription (`stopUnlessBusy`).
-    static func stopsForRecording(memory: UInt64) -> Bool {
+    package static func stopsForRecording(memory: UInt64) -> Bool {
         Int((Double(memory) / 1_073_741_824).rounded()) <= 16
     }
 
-    func stopIfIdle() async {
+    package func stopIfIdle() async {
         guard process != nil else { return }
         let busy = await appBusy?() ?? false
         if Self.shouldStop(lastUse: lastUse, now: Date(), inFlight: inFlight, appBusy: busy) {
@@ -348,7 +354,7 @@ actor BuiltInServer {
     // MARK: Ports and PIDs
 
     /// A port nothing listens on: bind to port 0 on 127.0.0.1 and read what the system chose.
-    static func freePort() throws -> Int {
+    package static func freePort() throws -> Int {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw PipelineError.message("Couldn't find a free port for the notes writer.") }
         defer { close(fd) }
@@ -367,15 +373,20 @@ actor BuiltInServer {
         return Int(UInt16(bigEndian: addr.sin_port))
     }
 
-    struct Record: Equatable {
-        var pid: pid_t
-        var path: String
+    package struct Record: Equatable {
+        package var pid: pid_t
+        package var path: String
+
+        package init(pid: pid_t, path: String) {
+            self.pid = pid
+            self.path = path
+        }
     }
 
     /// The PID file: the process ID, then the executable, so a reused PID is never mistaken for ours.
-    static func record(pid: pid_t, executable: String) -> String { "\(pid)\n\(executable)\n" }
+    package static func record(pid: pid_t, executable: String) -> String { "\(pid)\n\(executable)\n" }
 
-    static func parseRecord(_ text: String) -> Record? {
+    package static func parseRecord(_ text: String) -> Record? {
         let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         guard lines.count >= 2, let pid = pid_t(lines[0]), pid > 0, !lines[1].isEmpty else { return nil }
         return Record(pid: pid, path: lines[1])
@@ -384,16 +395,16 @@ actor BuiltInServer {
     /// The running process is the llama-server Earl started: same executable,
     /// named llama-server; or Earl's own wherever Earl.app now is (an update
     /// moved it). Never another app's llama-server.
-    static func isOurServer(running: String?, recorded: String) -> Bool {
+    package static func isOurServer(running: String?, recorded: String) -> Bool {
         guard let running, running.hasSuffix("/llama-server") else { return false }
         if running.hasSuffix(bundledSuffix) { return true }
         return URL(fileURLWithPath: running).resolvingSymlinksInPath().path
             == URL(fileURLWithPath: recorded).resolvingSymlinksInPath().path
     }
-    static let bundledSuffix = "/Earl.app/Contents/Helpers/llama-server"
+    package static let bundledSuffix = "/Earl.app/Contents/Helpers/llama-server"
 
     /// The executable of a running process, or nil when there is none.
-    static func executablePath(of pid: pid_t) -> String? {
+    package static func executablePath(of pid: pid_t) -> String? {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let n = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         guard n > 0 else { return nil }
@@ -404,7 +415,7 @@ actor BuiltInServer {
     /// PID file names a running llama-server Earl started, never anything else.
     /// Clears the file either way. True when it killed one.
     @discardableResult
-    nonisolated static func killOrphan(pidFile: URL) -> Bool {
+    package nonisolated static func killOrphan(pidFile: URL) -> Bool {
         defer { try? FileManager.default.removeItem(at: pidFile) }
         guard let text = try? String(contentsOf: pidFile, encoding: .utf8),
               let r = parseRecord(text),
@@ -416,8 +427,4 @@ actor BuiltInServer {
         return true
     }
 
-    /// At quit, without waiting on the actor: the shared server's PID file.
-    nonisolated static func killOrphan() {
-        killOrphan(pidFile: Prefs.supportDir.appendingPathComponent("llama-server.pid"))
-    }
 }

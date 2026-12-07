@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// D-3 Task 5: the built-in note writers, one per memory tier (chosen by the notes eval).
 struct BuiltInModelTests {

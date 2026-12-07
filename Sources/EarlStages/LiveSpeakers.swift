@@ -49,9 +49,16 @@ package struct LiveSegment: Codable, Equatable {
 package struct LiveFaces {
     package struct Config {
         package var threshold: Float = 0.5
-        package var confirmSeconds = 1.5
-        package var minTalk = 3.0
-        package var pruneAfter = 30.0
+        package var confirmSeconds: Double = 1.5
+        package var minTalk: Double = 3.0
+        package var pruneAfter: Double = 30.0
+
+        package init(threshold: Float = 0.5, confirmSeconds: Double = 1.5, minTalk: Double = 3.0, pruneAfter: Double = 30.0) {
+            self.threshold = threshold
+            self.confirmSeconds = confirmSeconds
+            self.minTalk = minTalk
+            self.pruneAfter = pruneAfter
+        }
     }
 
     package struct Face: Equatable {
@@ -61,6 +68,14 @@ package struct LiveFaces {
         package var talk: Double
         package var confirmedAt: Double
         package var segments: [LiveSegment]
+
+        package init(slot: Int, index: Int, talk: Double, confirmedAt: Double, segments: [LiveSegment]) {
+            self.slot = slot
+            self.index = index
+            self.talk = talk
+            self.confirmedAt = confirmedAt
+            self.segments = segments
+        }
     }
 
     package var config = Config()

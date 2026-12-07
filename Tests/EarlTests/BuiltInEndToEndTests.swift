@@ -7,6 +7,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// D-3 Task 5: notes through the built-in engine, as Earl writes them: the
 /// `.builtIn` backend chosen from what's on disk, the bundled llama-server
@@ -34,7 +35,8 @@ struct BuiltInEndToEndTests {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("earl-builtin-\(UUID())")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let pidFile = dir.appendingPathComponent("llama-server.pid")
-        let server = BuiltInServer(executable: Self.helper, pidFile: pidFile, log: dir.appendingPathComponent("llama-server.log"))
+        let server = BuiltInServer(executable: Self.helper, pidFile: pidFile, log: dir.appendingPathComponent("llama-server.log"),
+                                   modelsDir: Prefs.modelsDir)
 
         var s = Summarizer()
         s.backend = backend
@@ -46,7 +48,7 @@ struct BuiltInEndToEndTests {
         let started = Date()
         var pid: pid_t?
         var running: String?
-        let result = try await s.summarize(c.meeting.transcriptText, context: SummaryContext(c.meeting.info)) { _ in
+        let result = try await s.summarize(c.meeting.transcriptText, context: SummaryContext(c.meeting.info, userName: Prefs.userName)) { _ in
             // While it writes: the process the PID file names, and where it runs from.
             if pid == nil, let text = try? String(contentsOf: pidFile, encoding: .utf8),
                let r = BuiltInServer.parseRecord(text) {

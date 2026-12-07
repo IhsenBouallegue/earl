@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import SwiftUI
 
 /// The panel that drops down from the menu bar icon. U-5: warm paper, Earl's

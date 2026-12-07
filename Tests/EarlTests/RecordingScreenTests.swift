@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// U-4: the recording screen's turn history and its copy.
 struct RecordingScreenTests {

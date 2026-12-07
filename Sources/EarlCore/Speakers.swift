@@ -62,6 +62,16 @@ package struct Speaker: Codable, Hashable, Identifiable {
 }
 
 extension Speaker {
+    /// A turn standing for this speaker, so the per-turn naming rules apply.
+    package var sampleTurn: Turn { Turn(start: 0, end: 0, speaker: track, text: "", speakerID: id) }
+
+    package var isGuess: Bool { nameSource == .guessed && !(name ?? "").isEmpty }
+
+    /// Whether this voice is you: the main voice on the microphone.
+    package static func isYou(_ speaker: Speaker, in speakers: [Speaker]) -> Bool {
+        isMe(speaker.sampleTurn, in: speakers)
+    }
+
     /// `speakers` without their voice fingerprints. Names, talk time and faces stay.
     package static func withoutVoiceprints(_ speakers: [Speaker]) -> [Speaker] {
         speakers.map {

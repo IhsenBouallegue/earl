@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import AppKit
 import Foundation
 import UserNotifications
@@ -479,7 +480,7 @@ final class AppState: ObservableObject {
                 summarizer.prompt.kind = series.kind
                 LogFile(meeting.folder.appendingPathComponent("whisper.log")).write(series.log)
                 let result = try await summarizer.summarize(
-                    meeting.transcriptText, context: SummaryContext(meeting.info)) { [weak self] event in
+                    meeting.transcriptText, context: SummaryContext(meeting.info, userName: Prefs.userName)) { [weak self] event in
                     self?.updateJob(id) { job in
                         switch event {
                         case .status(let s):

@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// D-2: a model file is installed only when its checksum matches.
 struct ModelFilesTests {

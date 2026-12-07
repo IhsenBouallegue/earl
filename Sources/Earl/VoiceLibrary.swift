@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import SwiftUI
 
 // R3-3: remembers the voices of people you've named, so Earl can name them

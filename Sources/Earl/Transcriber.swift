@@ -1,6 +1,7 @@
 import EarlAudio
 import EarlCore
 import EarlFluid
+import EarlLLM
 import EarlStages
 import EarlWhisper
 import Foundation

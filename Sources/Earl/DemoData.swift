@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import Foundation
 
 // U-0: made-up meetings for the UI snapshots. Written as normal meeting

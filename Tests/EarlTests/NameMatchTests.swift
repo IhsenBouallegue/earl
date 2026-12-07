@@ -5,6 +5,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct NameMatchTests {
     // The spec's table. "Anna"/"Hanna" and "Tom"/"Tim" are close calls,

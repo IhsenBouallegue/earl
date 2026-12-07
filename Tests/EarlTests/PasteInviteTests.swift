@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct InviteParserTests {
     func names(_ text: String) -> [String] { InviteParser.parse(text).attendees.map(\.name) }

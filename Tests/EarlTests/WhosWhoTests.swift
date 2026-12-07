@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 // W-1: who the card asks about, Earl's words, names to suggest and what to play.
 struct WhosWhoTests {

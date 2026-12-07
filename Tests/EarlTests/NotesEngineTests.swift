@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct NotesEngineTests {
     static func lm(_ key: String, _ gb: Double, type: String = "llm") -> LMStudioModel {

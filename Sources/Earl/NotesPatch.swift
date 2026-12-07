@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import Foundation
 
 // E-1: renaming a speaker patches the notes in place. Since Q-3 the notes keep

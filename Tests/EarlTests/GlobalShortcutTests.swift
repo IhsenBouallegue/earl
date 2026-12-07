@@ -7,6 +7,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct GlobalShortcutTests {
     @Test func displaysInMenuOrder() {

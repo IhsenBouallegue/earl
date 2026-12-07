@@ -5,6 +5,7 @@ import Foundation
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// Scores a transcript against a synthetic meeting's `truth.json` (T-1), so
 /// every evaluation measures the same things the same way.

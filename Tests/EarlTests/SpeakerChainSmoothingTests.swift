@@ -5,6 +5,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// Q-2: whisper breaks a phrase at every ~1 s pause, and `SpeakerAssignment`
 /// used to give each phrase its own majority voice, so one sentence split

@@ -7,6 +7,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// V-1: stretched words and silent call tracks.
 struct VoiceQualityTests {

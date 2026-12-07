@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 // W-1: a confirmed name spreads to the same voice in other meetings.
 struct VoicePropagationTests {

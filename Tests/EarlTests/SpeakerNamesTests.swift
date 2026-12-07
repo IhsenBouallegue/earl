@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct SpeakerNamesTests {
     static func speaker(_ id: String, _ track: String = "Them", name: String? = nil, source: Speaker.NameSource? = nil,

@@ -1,8 +1,5 @@
 import EarlCore
-import EarlAudio
 import EarlStages
-import EarlWhisper
-import EarlFluid
 import Foundation
 
 // V-1: one name, one speaker, across every source. Each source already kept
@@ -10,15 +7,15 @@ import Foundation
 // but nothing checked them against each other: on a real daily, voice
 // memory named S2 and direct address then gave S1 the same person.
 
-enum NameCollisions {
+package enum NameCollisions {
     /// Who said so, weakest first: a name from a stronger source wins.
-    enum Source: Int, Comparable {
+    package enum Source: Int, Comparable {
         case model, addressed, voice, confirmed
 
-        static func < (a: Source, b: Source) -> Bool { a.rawValue < b.rawValue }
+        package static func < (a: Source, b: Source) -> Bool { a.rawValue < b.rawValue }
 
         /// The words used in the log ("S2 has this name by voice").
-        var label: String {
+        package var label: String {
             switch self {
             case .model: return "from the model"
             case .addressed: return "from who was addressed"
@@ -29,7 +26,7 @@ enum NameCollisions {
 
         /// A name already on a speaker. A guess saved earlier can't say which
         /// guesser made it, so it counts as the stronger of the two.
-        init?(_ source: Speaker.NameSource?) {
+        package init?(_ source: Speaker.NameSource?) {
             switch source {
             case .confirmed: self = .confirmed
             case .voice: self = .voice
@@ -39,13 +36,19 @@ enum NameCollisions {
         }
     }
 
-    struct Drop: Equatable {
-        var guess: SpeakerNameGuesser.Guess
+    package struct Drop: Equatable {
+        package var guess: SpeakerNameGuesser.Guess
         /// The speaker who keeps the name, and why.
-        var holder: String
-        var holderSource: Source
+        package var holder: String
+        package var holderSource: Source
 
-        var reason: String { "\(holder) has this name \(holderSource.label)" }
+        package var reason: String { "\(holder) has this name \(holderSource.label)" }
+
+        package init(guess: SpeakerNameGuesser.Guess, holder: String, holderSource: Source) {
+            self.guess = guess
+            self.holder = holder
+            self.holderSource = holderSource
+        }
     }
 
     /// Keeps the guesses whose name no stronger (or earlier, equally strong)
@@ -53,7 +56,7 @@ enum NameCollisions {
     /// the guesses lose. Within one source, the guessers have already made
     /// their names unique, so ties there go to the lower speaker number for
     /// a stable answer.
-    static func resolve(speakers: [Speaker],
+    package static func resolve(speakers: [Speaker],
                         guesses: [(source: Source, guesses: [String: SpeakerNameGuesser.Guess])])
         -> (kept: [String: SpeakerNameGuesser.Guess], dropped: [String: Drop]) {
         var claims: [(id: String, name: String, source: Source)] = speakers.compactMap { s in
@@ -92,7 +95,7 @@ enum NameCollisions {
     /// and diacritics are gone, or a lone first name and a full name that
     /// starts with it ("Daniel" and "Daniel Falk"). Two different full
     /// names with the same first name are two people.
-    static func samePerson(_ a: String, _ b: String) -> Bool {
+    package static func samePerson(_ a: String, _ b: String) -> Bool {
         let x = NameMatch.normalize(a).split(separator: " ").map(String.init)
         let y = NameMatch.normalize(b).split(separator: " ").map(String.init)
         guard let xf = x.first, let yf = y.first else { return false }
@@ -103,7 +106,7 @@ enum NameCollisions {
     /// The `Guessed names:` log line: the kept names as before, then each
     /// dropped one with why ("S1 = Daniel Falk (dropped: S2 has this
     /// name by voice)").
-    static func logLine(kept: [String: SpeakerNameGuesser.Guess], dropped: [String: Drop]) -> String {
+    package static func logLine(kept: [String: SpeakerNameGuesser.Guess], dropped: [String: Drop]) -> String {
         let entries = kept.map { (id: $0.key, text: "\($0.key) = \($0.value.name)") }
             + dropped.map { (id: $0.key, text: "\($0.key) = \($0.value.guess.name) (dropped: \($0.value.reason))") }
         guard !entries.isEmpty else { return "none" }

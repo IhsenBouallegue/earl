@@ -83,6 +83,10 @@ package struct ParakeetEngine {
         recognizer.processString(text)
         return recognizer.dominantLanguage.map { String($0.rawValue.prefix(2)) }
     }
+
+    package init(manager: AsrManager) {
+        self.manager = manager
+    }
 }
 
 extension ParakeetEngine {

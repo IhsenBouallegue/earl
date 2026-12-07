@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// Q-1: replays Earl's real processing on a copy of a meeting folder, driven
 /// by `tools/reprocess.sh <folder> [--no-notes]`, so before/after
@@ -232,7 +233,7 @@ struct ReprocessTool {
         print("[reprocess] " + series.log)
         let started = Date()
         do {
-            let result = try await summarizer.summarize(meeting.transcriptText, context: SummaryContext(info)) { _ in }
+            let result = try await summarizer.summarize(meeting.transcriptText, context: SummaryContext(info, userName: Prefs.userName)) { _ in }
             try store.saveSummary(TodoFiles.keepingTicks(result.markdown, in: folder), in: folder)
             meeting.summary = result.markdown
             if info.titleIsDefault, let title = result.title {

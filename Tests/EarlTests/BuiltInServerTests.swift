@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// D-3: the built-in notes engine, llama.cpp's llama-server inside Earl.app.
 struct BuiltInServerTests {
@@ -161,7 +162,7 @@ struct BuiltInServerLiveTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let pidFile = dir.appendingPathComponent("llama-server.pid")
         let server = BuiltInServer(executable: Self.executable, pidFile: pidFile,
-                                   log: dir.appendingPathComponent("llama-server.log"))
+                                   log: dir.appendingPathComponent("llama-server.log"), modelsDir: Prefs.modelsDir)
 
         let e = try await server.ensure(model: model, context: 16384)
         #expect(e.url.hasPrefix("http://127.0.0.1:") && e.url.hasSuffix("/v1"))
@@ -234,6 +235,7 @@ final class FakeLauncher: @unchecked Sendable {
     func server(dir: URL) -> BuiltInServer {
         BuiltInServer(executable: "/fake/llama-server", pidFile: dir.appendingPathComponent("llama-server.pid"),
                       log: dir.appendingPathComponent("llama-server.log"),
+                      modelsDir: Prefs.modelsDir,
                       launch: { args, _ in
                           let port = args[args.firstIndex(of: "--port")! + 1]
                           return self.lock.withLock {

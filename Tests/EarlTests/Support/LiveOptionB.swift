@@ -7,6 +7,7 @@ import Foundation
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 // R2-5, option B of the live stage (not shipped): rolling WeSpeaker voice
 // prints matched to online clusters. Kept here so LiveSpeakersEvalTests can

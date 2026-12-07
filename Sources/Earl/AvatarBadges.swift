@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import SwiftUI
 
 // R3-5: the live stage's faces on transcript badges and speaker chips. A voice

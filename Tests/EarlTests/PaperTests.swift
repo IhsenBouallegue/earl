@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// U-1: every text colour passes WCAG 4.5:1 on the surfaces it sits on, in
 /// light and dark, and the voice palette and Earl's lines behave.

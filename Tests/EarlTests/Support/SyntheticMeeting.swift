@@ -7,6 +7,7 @@ import Foundation
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// The answer key of a synthetic meeting, saved as `truth.json` (T-1).
 struct SyntheticTruth: Codable, Equatable {

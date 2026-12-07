@@ -5,6 +5,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct AppLocationTests {
     let home = "/Users/anna"

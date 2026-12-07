@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// Full synthetic meetings (T-1). These call `say`, `afconvert` and, for the
 /// baseline, Whisper, so they only run when asked:

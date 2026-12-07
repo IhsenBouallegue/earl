@@ -5,6 +5,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// D-2: the first-run window's flow and words, without the window.
 struct OnboardingTests {

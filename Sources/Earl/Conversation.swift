@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import SwiftUI
 
 // U-2: the conversation beside the front page, as a group chat: a face beside

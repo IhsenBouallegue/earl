@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 // U-2: sorting the notes onto the front page, owners, source turns, the cast
 // and the player bar's timeline.

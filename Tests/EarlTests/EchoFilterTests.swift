@@ -7,6 +7,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// R2-4: the echo gate's frame classifier on small synthetic signals, the text
 /// fallback, and the output device rules. Fast; the Whisper evaluation is

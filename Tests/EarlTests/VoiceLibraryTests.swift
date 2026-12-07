@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// R3-3: the voice library's rules, on plain values and a temporary file.
 struct VoiceLibraryTests {

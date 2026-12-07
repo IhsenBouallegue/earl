@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// P-1: what "Keep only the text" deletes, and what it leaves alone.
 struct PrivacyTests {

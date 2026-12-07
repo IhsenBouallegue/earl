@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import Foundation
 
 /// A rehearsal of the first-run window: the real window and flow, but a

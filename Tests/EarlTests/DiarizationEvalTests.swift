@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// R2-2 evaluation on synthetic meetings (T-1): the call track of a
 /// `SyntheticMeeting` goes through the real pipeline (whisper, diarization and

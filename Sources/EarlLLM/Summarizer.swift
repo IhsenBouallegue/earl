@@ -1,73 +1,107 @@
 import EarlCore
-import EarlAudio
 import EarlStages
-import EarlWhisper
-import EarlFluid
 import Foundation
 
 /// A model as reported by the local AI server.
-struct LLMModel: Identifiable, Hashable, Decodable {
-    let id: String
-    var type: String?
-    var publisher: String?
-    var arch: String?
-    var quantization: String?
-    var state: String?
-    var maxContextLength: Int?
-    var loadedContextLength: Int?
-    var compatibilityType: String?
+package struct LLMModel: Identifiable, Hashable, Decodable {
+    package let id: String
+    package var type: String?
+    package var publisher: String?
+    package var arch: String?
+    package var quantization: String?
+    package var state: String?
+    package var maxContextLength: Int?
+    package var loadedContextLength: Int?
+    package var compatibilityType: String?
 
-    var isLoaded: Bool { state == "loaded" }
-    var isEmbedding: Bool { type == "embeddings" || id.contains("embed") }
+    package var isLoaded: Bool { state == "loaded" }
+    package var isEmbedding: Bool { type == "embeddings" || id.contains("embed") }
 
-    enum CodingKeys: String, CodingKey {
+    package enum CodingKeys: String, CodingKey {
         case id, type, publisher, arch, quantization, state
         case maxContextLength = "max_context_length"
         case loadedContextLength = "loaded_context_length"
         case compatibilityType = "compatibility_type"
+    }
+
+    package init(id: String, type: String? = nil, publisher: String? = nil, arch: String? = nil, quantization: String? = nil, state: String? = nil, maxContextLength: Int? = nil, loadedContextLength: Int? = nil, compatibilityType: String? = nil) {
+        self.id = id
+        self.type = type
+        self.publisher = publisher
+        self.arch = arch
+        self.quantization = quantization
+        self.state = state
+        self.maxContextLength = maxContextLength
+        self.loadedContextLength = loadedContextLength
+        self.compatibilityType = compatibilityType
     }
 }
 
 /// Summarizes transcripts with a local LLM through an OpenAI-compatible
 /// endpoint (LM Studio by default; Ollama works too at http://localhost:11434/v1),
 /// streaming the answer as it is written.
-struct Summarizer {
+package struct Summarizer {
     /// D-3: the backend Earl chose (LM Studio, Ollama, built in, or the user's own server).
-    var baseURL = NotesEngine.baseURL(for: NotesEngine.current) ?? Prefs.llmURL
-    var model = NotesEngine.model(for: NotesEngine.current, fallback: Prefs.llmModel)
+    package var baseURL: String
+    package var model: String
     /// Which backend `model` belongs to; Ollama needs its context raised per model.
-    var backend = NotesEngine.current
+    package var backend: NotesBackend
     /// D-3: the context the built-in server needs for this meeting, once known.
-    var builtInContext: Int?
+    package var builtInContext: Int?
     /// D-3: the server that runs the built-in note writer (its own in a test harness).
-    var builtInServer = BuiltInServer.shared
+    package var builtInServer: BuiltInServer
     /// A server already running with this context, nothing to load (the notes
     /// eval against a llama-server started by hand, D-3 Task 5).
-    var fixedContext: Int?
+    package var fixedContext: Int?
     /// Terms whose spelling the notes should follow (R1-3).
-    var vocabulary = VocabularyPrompt.fitting(Prefs.vocabularyTerms)
+    package var vocabulary: [String]
 
     /// The words sent for notes (R2-7).
-    var prompt = NotesPrompt()
+    package var prompt = NotesPrompt()
     /// Let reasoning models think before writing (R2-7), per model in
     /// Settings, off by default. Off sends `reasoning_effort: "none"`.
-    var reasoning = Prefs.notesThinking(NotesEngine.model(for: NotesEngine.current, fallback: Prefs.llmModel))
+    package var reasoning: Bool
+    /// K-1: tidies notes of a listening kind (town hall, talk); the app drops
+    /// invitation to-dos (NotesTidy). Identity by default.
+    package var tidyListening: @Sendable (String) -> String = { $0 }
 
-    struct Result {
-        var title: String?
-        var markdown: String
-        /// U-2: what happened, in one sentence, for the front page.
-        var headline: String?
-        var tokensPerSecond: Double?
-        /// R2-7: the context the model ran with, and whether Earl loaded it.
-        var context: Int?
-        var loadedByEarl = false
-        /// D-3: something the notes' reader should know, e.g. that the context
-        /// couldn't be raised. Not shown yet; Earl logs it.
-        var warning: String?
+    /// E-1: everything the endpoint needs, as values; the app's `init()`
+    /// fills them from the settings.
+    package init(baseURL: String, model: String, backend: NotesBackend, builtInServer: BuiltInServer, vocabulary: [String],
+         reasoning: Bool) {
+        self.baseURL = baseURL
+        self.model = model
+        self.backend = backend
+        self.builtInServer = builtInServer
+        self.vocabulary = vocabulary
+        self.reasoning = reasoning
     }
 
-    enum Event {
+    package struct Result {
+        package var title: String?
+        package var markdown: String
+        /// U-2: what happened, in one sentence, for the front page.
+        package var headline: String?
+        package var tokensPerSecond: Double?
+        /// R2-7: the context the model ran with, and whether Earl loaded it.
+        package var context: Int?
+        package var loadedByEarl: Bool = false
+        /// D-3: something the notes' reader should know, e.g. that the context
+        /// couldn't be raised. Not shown yet; Earl logs it.
+        package var warning: String?
+
+        package init(title: String? = nil, markdown: String, headline: String? = nil, tokensPerSecond: Double? = nil, context: Int? = nil, loadedByEarl: Bool = false, warning: String? = nil) {
+            self.title = title
+            self.markdown = markdown
+            self.headline = headline
+            self.tokensPerSecond = tokensPerSecond
+            self.context = context
+            self.loadedByEarl = loadedByEarl
+            self.warning = warning
+        }
+    }
+
+    package enum Event {
         /// What the model is doing right now, e.g. "Loading model…".
         case status(String)
         /// A new generation started; the previous text should be cleared.
@@ -77,18 +111,23 @@ struct Summarizer {
         case progress(text: String, thinkingChars: Int, tokens: Int, perSecond: Double)
     }
 
-    typealias Handler = @MainActor (Event) -> Void
+    package typealias Handler = @MainActor (Event) -> Void
 
     /// A JSON schema for `answer` (Q-3), sent as `response_format:
     /// {type: "json_schema", json_schema: {name, strict: true, schema}}`.
     /// `schema` is the schema body (an object with "type", "properties", …).
-    struct AnswerSchema {
-        var name: String
-        var schema: [String: Any]
+    package struct AnswerSchema {
+        package var name: String
+        package var schema: [String: Any]
+
+        package init(name: String, schema: [String: Any]) {
+            self.name = name
+            self.schema = schema
+        }
     }
 
     /// `context` (R2-1) names the meeting, its participants and who "Me" is.
-    func summarize(_ transcript: String, context: SummaryContext? = nil,
+    package func summarize(_ transcript: String, context: SummaryContext? = nil,
                    onEvent: @escaping Handler) async throws -> Result {
         let intro = (context?.line ?? "") + vocabularyLine
         var prompt = self.prompt
@@ -153,7 +192,7 @@ struct Summarizer {
         if let speed { speeds.append(speed) }
 
         var result = Self.parse(output)
-        if prompt.kind.isListening { result.markdown = NotesTidy.withoutInvitations(result.markdown) } // K-1
+        if prompt.kind.isListening { result.markdown = tidyListening(result.markdown) } // K-1
         result.tokensPerSecond = speeds.isEmpty ? nil : speeds.reduce(0, +) / Double(speeds.count)
         result.context = prepared?.context
         result.loadedByEarl = prepared?.loadedByEarl ?? false
@@ -163,7 +202,7 @@ struct Summarizer {
 
     /// Loads the model with enough context for a transcript of this length
     /// (R2-7). nil when the server isn't LM Studio.
-    func prepare(transcriptChars: Int, onEvent: Handler?) async -> LMStudioModels.Prepared? {
+    package func prepare(transcriptChars: Int, onEvent: Handler?) async -> LMStudioModels.Prepared? {
         if let fixedContext { return LMStudioModels.Prepared(context: fixedContext, loadedByEarl: false, reasons: reasoning) }
         if case .builtIn(let m) = backend { // D-3: the server starts with this context on the first request
             return LMStudioModels.Prepared(context: builtInContext ?? Self.builtInContext(chars: transcriptChars, reasons: reasoning, model: m),
@@ -220,18 +259,18 @@ struct Summarizer {
     }
 
     /// One line with the vocabulary for the user message, or nothing (R1-3).
-    var vocabularyLine: String {
+    package var vocabularyLine: String {
         vocabulary.isEmpty ? "" : "Correct spellings of names and terms: \(vocabulary.joined(separator: ", ")).\n\n"
     }
 
     /// A tiny request to check that the server and model answer, used by the Test button.
-    func test(onEvent: @escaping Handler) async throws -> Double? {
+    package func test(onEvent: @escaping Handler) async throws -> Double? {
         await onEvent(.newPass(label: "Test"))
         return try await chat("In one short sentence, say hello and name one thing you're good at.",
                               onEvent: onEvent).1
     }
 
-    static func parse(_ output: String) -> Result {
+    package static func parse(_ output: String) -> Result {
         var lines = output.components(separatedBy: "\n")
         let title = take("TITLE:", from: &lines)
         let headline = take("HEADLINE:", from: &lines) // U-2
@@ -274,18 +313,23 @@ struct Summarizer {
 
     /// D-3: the built-in server's context for a request of `chars` characters,
     /// within the model's cap (a longer meeting is read in parts).
-    static func builtInContext(chars: Int, reasons: Bool, model: BuiltInModel) -> Int {
+    package static func builtInContext(chars: Int, reasons: Bool, model: BuiltInModel) -> Int {
         LMStudioModels.contextToLoad(needed: LMStudioModels.tokensNeeded(transcriptChars: chars, reasons: reasons),
                                      modelMax: model.contextCap)
     }
 
     /// Where requests go: the base URL (…/v1) and, for the built-in server, its key.
-    struct Server {
-        var url: String
-        var key: String?
+    package struct Server {
+        package var url: String
+        package var key: String?
 
-        func authorize(_ req: inout URLRequest) {
+        package func authorize(_ req: inout URLRequest) {
             if let key { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        }
+
+        package init(url: String, key: String? = nil) {
+            self.url = url
+            self.key = key
         }
     }
 
@@ -296,7 +340,7 @@ struct Summarizer {
     /// lease ends here.
     private func withServer<T>(chars: Int, onEvent: Handler?, _ request: (Server) async throws -> T) async throws -> T {
         if case .builtIn(let m) = backend {
-            guard let file = m.fileURL else { throw PipelineError.message(BuiltInServer.notDownloaded) }
+            guard let file = m.fileURL(in: builtInServer.modelsDir) else { throw PipelineError.message(BuiltInServer.notDownloaded) }
             let context = max(builtInContext ?? 0, Self.builtInContext(chars: chars, reasons: reasoning, model: m))
             let e = try await builtInServer.ensure(model: file, context: context) { status in
                 await onEvent?(.status(status))
@@ -338,7 +382,7 @@ struct Summarizer {
     /// `reasoning: false` (R2-7) asks the model not to think first
     /// (`reasoning_effort: "none"`), which turns minutes into seconds.
     /// An empty answer is retried once after checking the model, then throws.
-    func answer(system: String, prompt: String, maxTokens: Int = 12000, reasoning: Bool = true,
+    package func answer(system: String, prompt: String, maxTokens: Int = 12000, reasoning: Bool = true,
                schema: AnswerSchema? = nil) async throws -> String {
         // D-3: Ollama runs the derived model that fits this prompt.
         if !OllamaContext.isDerived(model), await isOllama(),
@@ -434,7 +478,7 @@ struct Summarizer {
 
     /// S-3: one streamed answer with its own system prompt (Ask Earl).
     /// Starts LM Studio's server if needed; returns the visible text.
-    func streamAnswer(system: String, prompt: String, onEvent: @escaping Handler) async throws -> String {
+    package func streamAnswer(system: String, prompt: String, onEvent: @escaping Handler) async throws -> String {
         try await withServer(chars: system.count + prompt.count, onEvent: onEvent) { server in
             try await stream(prompt, system: system, server: server, onEvent: onEvent)
         }.0
@@ -532,7 +576,7 @@ struct Summarizer {
     }
 
     /// Splits inline `<think>…</think>` reasoning (Qwen and others) from the answer.
-    static func visible(_ raw: String) -> (text: String, thinkingChars: Int) {
+    package static func visible(_ raw: String) -> (text: String, thinkingChars: Int) {
         // R2-7: with reasoning_effort "none", Gemma 4 still thinks, in plain
         // text, and marks the start of its answer with "<channel|>" (gpt-oss
         // uses "<|message|>"). Everything before the last marker is thinking.
@@ -564,15 +608,21 @@ struct Summarizer {
         return t.hasSuffix("/v1") ? String(t.dropLast(3)) : t
     }
 
-    struct ServerStatus {
-        var reachable: Bool
-        var isLMStudio: Bool
-        var models: [LLMModel]
+    package struct ServerStatus {
+        package var reachable: Bool
+        package var isLMStudio: Bool
+        package var models: [LLMModel]
+
+        package init(reachable: Bool, isLMStudio: Bool, models: [LLMModel]) {
+            self.reachable = reachable
+            self.isLMStudio = isLMStudio
+            self.models = models
+        }
     }
 
     /// Lists models. Uses LM Studio's richer native API when available, and
     /// falls back to the OpenAI-compatible list (Ollama and others).
-    static func serverStatus(baseURL: String) async -> ServerStatus {
+    package static func serverStatus(baseURL: String) async -> ServerStatus {
         struct List: Decodable { let data: [LLMModel] }
         func fetch(_ urlString: String) async -> [LLMModel]? {
             guard let url = URL(string: urlString) else { return nil }
@@ -593,18 +643,18 @@ struct Summarizer {
         return ServerStatus(reachable: false, isLMStudio: false, models: [])
     }
 
-    static func modelInfo(baseURL: String, id: String) async -> LLMModel? {
+    package static func modelInfo(baseURL: String, id: String) async -> LLMModel? {
         await serverStatus(baseURL: baseURL).models.first { $0.id == id }
     }
 
-    static let lmsPath = FileManager.default.homeDirectoryForCurrentUser
+    package static let lmsPath = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".lmstudio/bin/lms").path
 
-    static var hasLMStudio: Bool { FileManager.default.isExecutableFile(atPath: lmsPath) }
+    package static var hasLMStudio: Bool { FileManager.default.isExecutableFile(atPath: lmsPath) }
 
     /// Starts LM Studio's local server using its `lms` CLI, if installed.
     @discardableResult
-    static func startLMStudioServer() async -> Bool {
+    package static func startLMStudioServer() async -> Bool {
         guard hasLMStudio else { return false }
         do {
             try await ProcessRunner.run(lmsPath, ["server", "start"])

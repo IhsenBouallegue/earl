@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// S-3: Ask Earl's retrieval, context, citations and question detection, on
 /// a made-up library. The live test asks LM Studio and only runs with

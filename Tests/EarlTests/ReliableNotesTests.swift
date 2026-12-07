@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// A fake LM Studio at http://earl-mock.test (R2-7): the native model list,
 /// load and unload, and chat completions that answer from a script.

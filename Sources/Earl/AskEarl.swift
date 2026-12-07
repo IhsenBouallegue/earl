@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import Foundation
 
 // S-3: Ask Earl. Questions about a meeting, a series or everything, answered

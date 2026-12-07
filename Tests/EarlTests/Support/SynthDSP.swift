@@ -7,6 +7,7 @@ import Foundation
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// Small, seeded DSP helpers for building synthetic test meetings (T-1).
 /// Everything works on mono 16 kHz Float samples, the format Whisper and the

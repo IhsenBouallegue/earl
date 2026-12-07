@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct SpeakerConsolidationTests {
     /// Voice prints with the given pairwise cosines (rows of the Cholesky factor of the Gram matrix).

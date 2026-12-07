@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 // U-5: the words of the call offer and the times in the menu bar's recent list.
 struct MenuBarOfferTests {

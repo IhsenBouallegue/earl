@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// V-1: one name, one speaker, across confirmed names, voice memory, direct
 /// address and the model.

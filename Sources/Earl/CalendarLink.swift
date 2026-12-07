@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import AppKit
 import EventKit
 import SwiftUI
@@ -254,34 +255,6 @@ enum AttendeeName {
         let raw = url.absoluteString.dropFirst("mailto:".count)
         let address = (String(raw).removingPercentEncoding ?? String(raw)).trimmingCharacters(in: .whitespaces)
         return address.contains("@") ? address : nil
-    }
-}
-
-// MARK: - Summary context
-
-/// What the summarizer is told about the meeting beyond the transcript.
-struct SummaryContext {
-    var title: String?
-    var participants: [String]
-    var userName: String?
-
-    /// `nil` when there's nothing to add.
-    init?(_ info: MeetingInfo, userName: String? = Prefs.userName) {
-        title = info.calendarTitle
-        // Q-3: cleaned the same way the Whisper prompt is, so a mailing list
-        // or an "-Extern" suffix doesn't reach the notes model as a name.
-        participants = VocabularyPrompt.cleanedAttendeeNames(info.attendees ?? [])
-        self.userName = userName ?? info.attendees?.first(where: \.isMe)?.name
-        if title == nil && participants.isEmpty && self.userName == nil { return nil }
-    }
-
-    /// One line for the top of the user message.
-    var line: String {
-        var parts: [String] = []
-        if let title { parts.append("Meeting: \(title).") }
-        if !participants.isEmpty { parts.append("Participants: \(participants.joined(separator: ", ")).") }
-        if let userName { parts.append("'Me' in the transcript is \(userName).") }
-        return parts.joined(separator: " ") + "\n\n"
     }
 }
 

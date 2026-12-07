@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import Foundation
 
 /// User settings, backed by UserDefaults. The keys are shared with the
@@ -44,8 +45,8 @@ enum Prefs {
     static let defaultWhisperModel = modelsDir.appendingPathComponent("ggml-large-v3-turbo.bin").path
     static let vadModel = modelsDir.appendingPathComponent("ggml-silero-v5.1.2.bin").path
     static let defaultLanguage = "auto"
-    static let defaultLLMURL = "http://localhost:1234/v1"
-    static let defaultLLMModel = "google/gemma-4-e4b"
+    static let defaultLLMURL = NotesEngine.defaultLMStudioURL
+    static let defaultLLMModel = NotesEngine.defaultLMStudioModel
 
     static func register() {
         Prefs.defaults.register(defaults: [

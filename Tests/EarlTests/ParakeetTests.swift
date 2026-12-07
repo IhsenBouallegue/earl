@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// Parakeet Ultra's pieces that run without the model: the mic gate, the
 /// phrases and the language guess.

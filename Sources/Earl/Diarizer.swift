@@ -3,7 +3,9 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import EarlFluid
+import EarlLLM
 import SwiftUI
 
 // R2-2: the speaker separation setting and download state; pyannote itself

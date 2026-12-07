@@ -3,6 +3,7 @@ import EarlAudio
 import EarlStages
 import EarlWhisper
 import EarlFluid
+import EarlLLM
 import SwiftUI
 
 // S-2: the brief page, a small front page about a meeting that hasn't happened

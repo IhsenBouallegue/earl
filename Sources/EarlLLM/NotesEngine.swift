@@ -1,33 +1,35 @@
 import EarlCore
-import EarlAudio
 import EarlStages
-import EarlWhisper
-import EarlFluid
 import Foundation
 import Synchronization
 
 /// A model as `ollama` lists it (`/api/tags`).
-struct OllamaModel: Decodable, Equatable {
-    var name: String
-    var size: Int64
+package struct OllamaModel: Decodable, Equatable {
+    package var name: String
+    package var size: Int64
+
+    package init(name: String, size: Int64) {
+        self.name = name
+        self.size = size
+    }
 }
 
 /// D-3: the note writer Earl downloads when a Mac has no LM Studio or Ollama
 /// models, one per memory tier, chosen by the notes eval (docs/benchmarks.md).
 /// Run by the bundled llama-server (BuiltInServer).
-struct BuiltInModel: Equatable, Hashable, Sendable {
-    let id: String
-    let name: String
-    let file: String
-    let url: URL
-    let sha256: String
-    let bytes: Int64
+package struct BuiltInModel: Equatable, Hashable, Sendable {
+    package let id: String
+    package let name: String
+    package let file: String
+    package let url: URL
+    package let sha256: String
+    package let bytes: Int64
     /// The smallest Mac (GB of memory) this tier is for.
-    let minMemoryGB: Int
+    package let minMemoryGB: Int
     /// Extra llama-server flags this model needs.
-    let serverFlags: [String]
+    package let serverFlags: [String]
 
-    init(id: String, name: String, repo: String, file: String, sha256: String, bytes: Int64, minMemoryGB: Int,
+    package init(id: String, name: String, repo: String, file: String, sha256: String, bytes: Int64, minMemoryGB: Int,
          serverFlags: [String] = []) {
         self.id = id
         self.name = name
@@ -40,7 +42,7 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
     }
 
     // The 8/16/32 GB tiers ship at ~98.9 % owners (no model under 27B reached 100 %): docs/benchmarks.md, D-3.
-    static let all: [BuiltInModel] = [
+    package static let all: [BuiltInModel] = [
         // Notes eval, 2026-10-14 (docs/benchmarks.md): the best owners and German per tier.
         BuiltInModel(id: "qwen3.5-4b", name: "Qwen3.5 4B", repo: "lmstudio-community/Qwen3.5-4B-GGUF",
                      file: "Qwen3.5-4B-Q4_K_M.gguf",
@@ -65,7 +67,7 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
 
     /// No longer offered, but still run for those who downloaded them, until
     /// their tier's current model is there too.
-    static let retired: [BuiltInModel] = [
+    package static let retired: [BuiltInModel] = [
         BuiltInModel(id: "qwen3.8-27b", name: "Qwen3.8 27B", repo: "lmstudio-community/Qwen3.8-27B-GGUF",
                      file: "Qwen3.8-27B-Q4_K_M.gguf",
                      sha256: "e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520",
@@ -73,11 +75,11 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
     ]
 
     /// Every model Earl recognises on disk: the offered ones, then the retired.
-    static var known: [BuiltInModel] { all + retired }
+    package static var known: [BuiltInModel] { all + retired }
 
     /// The tier for this much memory: the largest whose `minMemoryGB` it
     /// reaches; below the smallest tier, the smallest.
-    static func forMemory(_ bytes: UInt64) -> BuiltInModel {
+    package static func forMemory(_ bytes: UInt64) -> BuiltInModel {
         let gb = Int((Double(bytes) / 1_073_741_824).rounded())
         let tiers = all.sorted { $0.minMemoryGB < $1.minMemoryGB }
         return tiers.last { $0.minMemoryGB <= gb } ?? tiers[0]
@@ -86,7 +88,7 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
     /// The one to run among those on disk: this Mac's tier, else the largest
     /// that suits its memory. nil when none suits it (a larger tier's file
     /// would swap), so the right-size download is offered instead.
-    static func best(of downloaded: [BuiltInModel], memory: UInt64) -> BuiltInModel? {
+    package static func best(of downloaded: [BuiltInModel], memory: UInt64) -> BuiltInModel? {
         // Within a tier, the offered model before a retired one.
         downloaded.filter { fits($0, memory: memory) }.max { a, b in
             (a.minMemoryGB, a.isOffered ? 1 : 0) < (b.minMemoryGB, b.isOffered ? 1 : 0)
@@ -94,46 +96,42 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
     }
 
     /// This tier or a smaller one: a larger tier's model would make this Mac swap.
-    static func fits(_ model: BuiltInModel, memory: UInt64) -> Bool {
+    package static func fits(_ model: BuiltInModel, memory: UInt64) -> Bool {
         model.minMemoryGB <= forMemory(memory).minMemoryGB
     }
 
-    static let needsMoreMemory = "This notes writer needs a Mac with more memory."
+    package static let needsMoreMemory = "This notes writer needs a Mac with more memory."
 
     /// "Use a File I Have…" with a built-in model's file: why it can't be added
     /// on this Mac, or nil when it can.
-    static func importRefusal(_ model: BuiltInModel, memory: UInt64) -> String? {
+    package static func importRefusal(_ model: BuiltInModel, memory: UInt64) -> String? {
         fits(model, memory: memory) ? nil : needsMoreMemory
     }
 
-    static func matching(sha256: String) -> BuiltInModel? { known.first { $0.sha256 == sha256 } }
+    package static func matching(sha256: String) -> BuiltInModel? { known.first { $0.sha256 == sha256 } }
 
-    var isOffered: Bool { Self.all.contains(self) }
+    package var isOffered: Bool { Self.all.contains(self) }
 
-    var displayName: String { name }
-    /// "5.3 GB", as Finder counts.
-    var approxSize: String { OnboardingCopy.size(bytes) }
-    /// Where the file lives: `models/llm/` beside the transcription models.
-    var path: URL { Prefs.modelsDir.appendingPathComponent("llm/\(file)") }
+    package var displayName: String { name }
+    /// Where the file lives: `llm/` in the models folder, beside the transcription models.
+    package func path(in modelsDir: URL) -> URL { modelsDir.appendingPathComponent("llm/\(file)") }
     /// The model file for the built-in server; nil until it's all there
     /// (a file of another size is a leftover, not the model).
-    var fileURL: URL? { isComplete(fileSize: Self.size(of: path)) ? path : nil }
+    package func fileURL(in modelsDir: URL) -> URL? { isComplete(fileSize: Self.size(of: path(in: modelsDir))) ? path(in: modelsDir) : nil }
 
-    func isComplete(fileSize: Int64?) -> Bool { fileSize == bytes }
+    package func isComplete(fileSize: Int64?) -> Bool { fileSize == bytes }
 
     /// The most context the built-in server runs this model with: on Macs of
     /// 16 GB or less, 32k, so the cache leaves room for everything else (a
     /// longer meeting is read in parts). nil: the usual cap.
-    var contextCap: Int? { minMemoryGB <= 16 ? 32_768 : nil }
+    package var contextCap: Int? { minMemoryGB <= 16 ? 32_768 : nil }
 
-    static func size(of url: URL) -> Int64? {
+    package static func size(of url: URL) -> Int64? {
         (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
     }
-    /// The built-in models whose file is on this Mac.
-    static var downloaded: [BuiltInModel] { known.filter { $0.fileURL != nil } }
 }
 
-enum NotesBackend: Equatable {
+package enum NotesBackend: Equatable {
     case custom(url: String)
     case lmStudio(model: String)
     case ollama(model: String)
@@ -142,26 +140,38 @@ enum NotesBackend: Equatable {
 }
 
 extension NotesBackend {
-    var isBuiltIn: Bool { if case .builtIn = self { true } else { false } }
+    package var isBuiltIn: Bool { if case .builtIn = self { true } else { false } }
 }
 
-struct FoundServers: Equatable {
-    var userURL: String?
-    var lmStudioModels: [LMStudioModel]?
-    var lmStudioInstalled: Bool
-    var ollamaModels: [OllamaModel]?
-    var builtInDownloaded: [BuiltInModel]
+package struct FoundServers: Equatable {
+    package var userURL: String?
+    package var lmStudioModels: [LMStudioModel]?
+    package var lmStudioInstalled: Bool
+    package var ollamaModels: [OllamaModel]?
+    package var builtInDownloaded: [BuiltInModel]
     /// The notes model was chosen in Settings (not just the default).
-    var llmModelStored = false
+    package var llmModelStored: Bool = false
+
+    package init(userURL: String? = nil, lmStudioModels: [LMStudioModel]? = nil, lmStudioInstalled: Bool, ollamaModels: [OllamaModel]? = nil, builtInDownloaded: [BuiltInModel], llmModelStored: Bool = false) {
+        self.userURL = userURL
+        self.lmStudioModels = lmStudioModels
+        self.lmStudioInstalled = lmStudioInstalled
+        self.ollamaModels = ollamaModels
+        self.builtInDownloaded = builtInDownloaded
+        self.llmModelStored = llmModelStored
+    }
 }
 
 /// Which engine writes the notes: the user's own server, a colleague's
 /// LM Studio or Ollama models, else the built-in one.
-enum NotesEngine {
-    static let lmStudioURL = "http://localhost:1234"
-    static let ollamaURL = "http://localhost:11434"
+package enum NotesEngine {
+    /// LM Studio's address and model when nothing else is set (Prefs' defaults).
+    package static let defaultLMStudioURL = "http://localhost:1234/v1"
+    package static let defaultLMStudioModel = "google/gemma-4-e4b"
+    package static let lmStudioURL = "http://localhost:1234"
+    package static let ollamaURL = "http://localhost:11434"
 
-    static func choose(_ f: FoundServers, memory: UInt64, preferredModel: String?) -> NotesBackend {
+    package static func choose(_ f: FoundServers, memory: UInt64, preferredModel: String?) -> NotesBackend {
         if let url = f.userURL { return .custom(url: url) }
         let ollama = ollamaChoice(f.ollamaModels ?? [], memory: memory,
                                   preferred: preferredModel.map { OllamaContext.base(of: $0, among: f.ollamaModels ?? []) })
@@ -182,7 +192,7 @@ enum NotesEngine {
             // LM Studio is off: Earl starts it, unless Ollama runs with models
             // and nothing in Settings asks for an LM Studio model. A model picked
             // in Settings that Ollama runs is an Ollama choice.
-            return .lmStudio(model: preferredModel ?? Prefs.defaultLLMModel)
+            return .lmStudio(model: preferredModel ?? defaultLMStudioModel)
         }
 
         if let ollama { return .ollama(model: ollama) }
@@ -218,38 +228,16 @@ enum NotesEngine {
 
     // MARK: Applying the choice
 
-    /// The backend in use: what `discover` and `choose` found last. Until the
-    /// first look, what the settings say (the user's URL, else LM Studio),
-    /// so nothing changes for anyone before Earl has checked.
-    static var current: NotesBackend {
-        get { cache.withLock { $0 ?? fallback } }
-        set { cache.withLock { $0 = newValue } }
-    }
-    private static let cache = Mutex<NotesBackend?>(nil)
-
-    static var fallback: NotesBackend {
-        userURL(stored: Prefs.llmURL).map { .custom(url: $0) } ?? .lmStudio(model: Prefs.llmModel)
-    }
-
-    /// Looks for servers on this Mac, chooses, and remembers the choice.
-    @discardableResult
-    static func resolve() async -> NotesBackend {
-        let found = await discover()
-        let backend = choose(found, memory: ProcessInfo.processInfo.physicalMemory, preferredModel: Prefs.llmModel)
-        current = backend
-        return backend
-    }
-
     /// The server URL a user typed: the stored one when it isn't empty or the default.
-    static func userURL(stored: String?) -> String? {
-        guard let stored, !stored.isEmpty, stored != Prefs.defaultLLMURL else { return nil }
+    package static func userURL(stored: String?) -> String? {
+        guard let stored, !stored.isEmpty, stored != defaultLMStudioURL else { return nil }
         return stored
     }
 
     /// The OpenAI-compatible base URL (…/v1). nil for the built-in engine,
     /// whose server picks its port when it starts (BuiltInServer.ensure), and
     /// when nothing writes notes.
-    static func baseURL(for backend: NotesBackend) -> String? {
+    package static func baseURL(for backend: NotesBackend) -> String? {
         switch backend {
         case .custom(let url): url
         case .lmStudio: lmStudioURL + "/v1"
@@ -259,7 +247,7 @@ enum NotesEngine {
     }
 
     /// The model to ask for; `fallback` (the setting) when the backend doesn't name one.
-    static func model(for backend: NotesBackend, fallback: String) -> String {
+    package static func model(for backend: NotesBackend, fallback: String) -> String {
         switch backend {
         case .lmStudio(let m), .ollama(let m): m
         case .builtIn(let m): m.id
@@ -268,7 +256,7 @@ enum NotesEngine {
     }
 
     /// The Summaries card's first line: "Using LM Studio · gemma-4-e4b".
-    static func label(_ backend: NotesBackend) -> String {
+    package static func label(_ backend: NotesBackend) -> String {
         switch backend {
         case .lmStudio(let m): "Using LM Studio · \(m.split(separator: "/").last.map(String.init) ?? m)"
         case .ollama(let m): "Using Ollama · \(m)"
@@ -278,10 +266,10 @@ enum NotesEngine {
         }
     }
 
-    static let noWriter = "No notes writer is set up yet. Finish getting ready, or turn notes off."
+    package static let noWriter = "No notes writer is set up yet. Finish getting ready, or turn notes off."
 
     /// The job's first status line.
-    static func connecting(_ backend: NotesBackend) -> String {
+    package static func connecting(_ backend: NotesBackend) -> String {
         switch backend {
         case .lmStudio: "Connecting to LM Studio…"
         case .ollama: "Connecting to Ollama…"
@@ -291,7 +279,7 @@ enum NotesEngine {
     }
 
     /// For diagnostics.
-    static func kind(_ backend: NotesBackend) -> String {
+    package static func kind(_ backend: NotesBackend) -> String {
         switch backend {
         case .lmStudio: "LM Studio"
         case .ollama: "Ollama"
@@ -303,26 +291,13 @@ enum NotesEngine {
 
     // MARK: Discovery
 
-    /// Asks LM Studio and Ollama on this Mac, side by side, a second each,
-    /// and looks for built-in models on disk. Never anything beyond localhost.
-    static func discover(lmStudioURL: String = lmStudioURL, ollamaURL: String = ollamaURL,
-                         lmStudioInstalled: Bool = Summarizer.hasLMStudio,
-                         builtIn: [BuiltInModel] = BuiltInModel.downloaded,
-                         userURL: String? = NotesEngine.userURL(stored: Prefs.llmURL),
-                         llmModelStored: Bool = Prefs.llmModelStored) async -> FoundServers {
-        async let lm: [LMStudioModel]? = isLocal(lmStudioURL) ? LMStudioModels.list(baseURL: lmStudioURL, timeout: 1) : nil
-        async let ollama: [OllamaModel]? = ollamaTags(ollamaURL)
-        return FoundServers(userURL: userURL, lmStudioModels: await lm, lmStudioInstalled: lmStudioInstalled,
-                            ollamaModels: await ollama, builtInDownloaded: builtIn, llmModelStored: llmModelStored)
-    }
-
-    static func isLocal(_ url: String) -> Bool {
+    package static func isLocal(_ url: String) -> Bool {
         guard let host = URLComponents(string: url)?.host?.lowercased() else { return false }
         return ["localhost", "127.0.0.1", "::1"].contains(host)
     }
 
     /// `GET /api/tags`: nil when Ollama isn't running.
-    private static func ollamaTags(_ base: String) async -> [OllamaModel]? {
+    package static func ollamaTags(_ base: String) async -> [OllamaModel]? {
         guard isLocal(base), let url = URL(string: base + "/api/tags") else { return nil }
         var req = URLRequest(url: url, timeoutInterval: 1)
         req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -331,15 +306,8 @@ enum NotesEngine {
         return ollamaModels(from: data)
     }
 
-    static func ollamaModels(from data: Data) -> [OllamaModel]? {
+    package static func ollamaModels(from data: Data) -> [OllamaModel]? {
         struct Tags: Decodable { let models: [OllamaModel] }
         return try? JSONDecoder().decode(Tags.self, from: data).models
-    }
-}
-
-extension SetupState {
-    /// Notes are ready when they're turned off ("Not Now") or something writes them.
-    static func notesReady(summariesEnabled: Bool, backend: NotesBackend) -> Bool {
-        !summariesEnabled || backend != .none
     }
 }

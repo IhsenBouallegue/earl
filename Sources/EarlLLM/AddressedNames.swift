@@ -1,8 +1,5 @@
 import EarlCore
-import EarlAudio
 import EarlStages
-import EarlWhisper
-import EarlFluid
 import Foundation
 
 // Q-3: names from who was addressed ("Tom, can you…", "Kam was bei dir,
@@ -11,10 +8,10 @@ import Foundation
 // `SpeakerNameGuesser.support` already counts it — but only to confirm the
 // model's guesses, never to propose one itself.
 
-enum AddressedNames {
+package enum AddressedNames {
     /// Names for `candidates` (speaker IDs) from who addresses whom in
     /// `turns`. Pure and synchronous: no LLM.
-    static func guesses(turns: [Turn], candidates: [String], attendees: [Attendee], userName: String?)
+    package static func guesses(turns: [Turn], candidates: [String], attendees: [Attendee], userName: String?)
         -> [String: SpeakerNameGuesser.Guess] {
         guard !turns.isEmpty, !candidates.isEmpty else { return [:] }
         let others = attendees.filter { !$0.isMe }
@@ -131,19 +128,19 @@ enum AddressedNames {
 
     /// One capitalised word used to address someone, found in a turn's text.
     private struct Occurrence {
-        var word: String
-        var sentence: String
+        package var word: String
+        package var sentence: String
         /// Within the first 8 words of the turn.
-        var first8: Bool
+        package var first8: Bool
         /// Within the turn's last sentence, or its last 25 words.
-        var nearEnd: Bool
+        package var nearEnd: Bool
     }
 
     /// A word (letters, apostrophes and hyphens) plus whatever punctuation
     /// immediately follows it in the original token.
     private struct Token {
-        var core: String
-        var trailing: Character?
+        package var core: String
+        package var trailing: Character?
     }
 
     private static func tokenize(_ text: String) -> [Token] {

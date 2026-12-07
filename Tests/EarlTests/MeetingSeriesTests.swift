@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct MeetingSeriesTests {
     private func meeting(_ id: String, calendarTitle: String?, eventID: String? = "E", day: Int,

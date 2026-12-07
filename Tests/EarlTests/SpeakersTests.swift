@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct SpeakersTests {
     static func words(_ list: [(String, Double, Double)]) -> [TimedWord] {

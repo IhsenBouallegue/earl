@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// S-2: Earl's brief, assembled from earlier notes of a series.
 struct BriefTests {

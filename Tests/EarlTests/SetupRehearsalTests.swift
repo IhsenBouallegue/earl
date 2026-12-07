@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// The first-run window against a pretend Mac: the flow works end to end,
 /// the failures can be provoked, and nothing real is saved.

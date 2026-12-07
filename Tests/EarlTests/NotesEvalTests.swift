@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 /// R2-7 evaluation: meeting notes from T-1 synthetic scripts, through the real
 /// summarizer on the local LLM. The scripts hand out action items with known
@@ -305,7 +306,7 @@ struct NotesEvalTests {
                     } else {
                         let started = Date()
                         var thinking = 0
-                        let result = try await s.summarize(c.meeting.transcriptText, context: SummaryContext(c.meeting.info)) { event in
+                        let result = try await s.summarize(c.meeting.transcriptText, context: SummaryContext(c.meeting.info, userName: Prefs.userName)) { event in
                             if case .progress(_, let chars, _, _) = event { thinking = chars }
                         }
                         (score, log) = Self.score(result.markdown, c)

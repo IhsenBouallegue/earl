@@ -30,6 +30,7 @@ let package = Package(
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .testTarget(name: "EarlStagesTests", dependencies: ["EarlStages"], path: "Tests/EarlStagesTests"),
         .testTarget(name: "EarlWhisperTests", dependencies: ["EarlWhisper"], path: "Tests/EarlWhisperTests"),
+        .testTarget(name: "EarlLLMTests", dependencies: ["EarlLLM"], path: "Tests/EarlLLMTests"),
         .testTarget(name: "EarlAudioTests", dependencies: ["EarlAudio"], path: "Tests/EarlAudioTests"),
         .testTarget(name: "EarlCoreTests", dependencies: ["EarlCore"], path: "Tests/EarlCoreTests"),
         .testTarget(name: "EarlTests", dependencies: ["Earl"], path: "Tests/EarlTests",

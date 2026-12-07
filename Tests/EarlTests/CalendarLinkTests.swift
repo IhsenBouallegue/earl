@@ -6,6 +6,7 @@ import Testing
 @testable import EarlStages
 @testable import EarlWhisper
 @testable import EarlFluid
+@testable import EarlLLM
 
 struct CalendarMatcherTests {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
