@@ -6,7 +6,7 @@ import Foundation
 ///            [--presets a,b] [--seeds 1,2] [--minutes M] [--models DIR] [--whisper-cli PATH]
 ///            [--meetings <folder>[:<folder>…]]
 struct LabOptions: Equatable {
-    enum Step: String, CaseIterable { case asr, speakers, echo, notes, names, voices, liveSpeakers = "live-speakers" }
+    enum Step: String, CaseIterable { case asr, speakers, echo, notes, names, voices, liveSpeakers = "live-speakers", live }
 
     var step: Step
     var engines: [EngineChoice]
@@ -30,6 +30,7 @@ struct LabOptions: Equatable {
       steps and engines: asr whisper[:<model file>] parakeet ultra · speakers pyannote · echo echo
                          notes lmstudio:<model> ollama:<model> custom:<model> (--set series: earlier notes in the prompt)
                          names lmstudio:<model> ollama:<model> · voices pyannote · live-speakers sortformer
+                         live nemotron[:<language>] (--set all: synthetic and golden; --param reset=3 reference=<golden dir>)
     """
 
     static func parse(_ args: [String]) throws -> LabOptions {
@@ -74,9 +75,10 @@ struct LabOptions: Equatable {
             }
             i += 1
         }
-        guard ["synthetic", "golden", "series"].contains(o.set) else { throw LabError.usage("Sets: synthetic, golden, series.") }
+        guard ["synthetic", "golden", "series", "all"].contains(o.set) else { throw LabError.usage("Sets: synthetic, golden, series, all.") }
+        if o.set == "all", step != .live { throw LabError.usage("--set all (synthetic and golden) is for the live step.") }
         if o.set == "series", step != .notes { throw LabError.usage("The series set is for the notes step.") }
-        if o.set == "golden", step != .asr { throw LabError.usage("The golden set is for asr; \(step.rawValue) needs answer keys.") }
+        if o.set == "golden", ![.asr, .live].contains(step) { throw LabError.usage("The golden set is for asr; \(step.rawValue) needs answer keys.") }
         let unknown = Set(o.params.keys).subtracting(step.params)
         guard unknown.isEmpty else {
             throw LabError.usage("\(step.rawValue) doesn't know \(unknown.sorted().joined(separator: ", ")); "
@@ -95,6 +97,7 @@ extension LabOptions.Step {
         case .notes: ["lmstudio", "ollama", "custom"]
         case .names: ["lmstudio", "ollama"]
         case .liveSpeakers: ["sortformer"]
+        case .live: ["nemotron"]
         }
     }
 
@@ -109,6 +112,7 @@ extension LabOptions.Step {
         case .notes: ["realistic", "german", "requests", "requests-de"]
         case .names, .voices: ["realistic"]
         case .liveSpeakers: ["clean", "realistic", "hard"]
+        case .live: ["clean", "realistic", "german", "mixed"]
         }
     }
 
@@ -138,6 +142,7 @@ extension LabOptions.Step {
         case .names: ["reasoning", "url"]
         case .voices: ["strict", "attendee"]
         case .liveSpeakers: ["palettized"]
+        case .live: ["reset", "reference"]
         }
     }
 }

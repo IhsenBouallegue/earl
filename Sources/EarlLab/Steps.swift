@@ -51,6 +51,7 @@ enum Steps {
         case .names: rows = try await names(o)
         case .voices: rows = try await voices(o)
         case .liveSpeakers: rows = try await liveSpeakers(o, try Sets.meetings(o))
+        case .live: rows = try await live(o, try Sets.meetings(o))
         }
         return Scorecard(step: o.step.rawValue, engine: o.engines.map(\.label).joined(separator: ","), set: o.set, rows: rows)
     }

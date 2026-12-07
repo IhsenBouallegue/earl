@@ -70,4 +70,13 @@ struct LabTests {
         german.speakers.removeLast()
         #expect(Steps.englishLost(german, segments) == nil)
     }
+
+    /// L-1: the live step's scoring, without a model.
+    @Test func liveScoring() {
+        #expect(LiveScore.recall(live: "Hello, hello world", reference: "hello world hello again") == 0.75)
+        #expect(LiveScore.recall(live: "anything", reference: "") == 0)
+        #expect(LiveScore.englishShare("Wir haben das Budget nicht. We will send the list to the team tomorrow.") == 0.5)
+        #expect(LiveScore.percentile([3, 1, 2, 4, 5], 0.5) == 3)
+        #expect(LiveScore.percentile([], 0.95) == nil)
+    }
 }

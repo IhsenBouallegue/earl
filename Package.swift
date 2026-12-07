@@ -34,6 +34,7 @@ let package = Package(
         .executableTarget(name: "earl-lab", dependencies: ["EarlTestKit", "EarlCore", "EarlAudio", "EarlStages", "EarlWhisper",
                                                            "EarlFluid", "EarlLLM", .product(name: "FluidAudio", package: "FluidAudio")],
                           path: "Sources/EarlLab"),
+        .testTarget(name: "EarlFluidTests", dependencies: ["EarlFluid"], path: "Tests/EarlFluidTests"),
         .testTarget(name: "EarlLabTests", dependencies: ["earl-lab"], path: "Tests/EarlLabTests"),
         .testTarget(name: "EarlStagesTests", dependencies: ["EarlStages"], path: "Tests/EarlStagesTests"),
         .testTarget(name: "EarlWhisperTests", dependencies: ["EarlWhisper"], path: "Tests/EarlWhisperTests"),

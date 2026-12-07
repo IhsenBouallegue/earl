@@ -9,6 +9,8 @@ struct LabMeeting {
     var folder: URL
     var truth: SyntheticTruth? = nil
     var info: MeetingInfo? = nil
+    /// A golden meeting's folder name, to find its reference transcripts; never printed.
+    var source: String? = nil
 
     var system: URL { folder.appendingPathComponent("system-16k.wav") }
     var mic: URL { folder.appendingPathComponent("mic-16k.wav") }
@@ -24,6 +26,9 @@ enum Sets {
     static func meetings(_ o: LabOptions) throws -> [LabMeeting] {
         switch o.set {
         case "golden": try golden(o.meetings)
+        case "all": try synthetic(presets: o.presets.isEmpty ? o.step.defaultPresets : o.presets,
+                                  seeds: o.seeds.isEmpty ? o.step.defaultSeeds : o.seeds,
+                                  minutes: o.minutes ?? o.step.defaultMinutes) + golden(o.meetings)
         default: try synthetic(presets: o.presets.isEmpty ? o.step.defaultPresets : o.presets,
                                seeds: o.seeds.isEmpty ? o.step.defaultSeeds : o.seeds, minutes: o.minutes ?? o.step.defaultMinutes)
         }
@@ -73,7 +78,7 @@ enum Sets {
                 try fm.copyItem(at: source.appendingPathComponent(file), to: copy.appendingPathComponent(file))
             }
             let info = try decoder.decode(MeetingInfo.self, from: Data(contentsOf: copy.appendingPathComponent("meeting.json")))
-            return LabMeeting(name: "meeting \(i + 1)", folder: copy, truth: nil, info: info)
+            return LabMeeting(name: "meeting \(i + 1)", folder: copy, truth: nil, info: info, source: name)
         }
     }
 
