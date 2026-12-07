@@ -109,19 +109,16 @@ struct ReprocessTool {
             return
         }
 
-        // The same prompt Earl would build for this meeting (R2-1, Q-1).
-        let attendeeTerms = VocabularyPrompt.attendeeTerms(info.attendees ?? [], vocabulary: Prefs.vocabularyTerms)
-        var transcriber = Transcriber()
+        // The pipeline Earl would build for this meeting (R2-1, Q-1, R2-4).
+        var engines = Engines()
         // EARL_REPROCESS_ENGINE=parakeetUltra: Parakeet Ultra instead of the setting.
-        if let name = Self.env["EARL_REPROCESS_ENGINE"] { transcriber.engine = try #require(TranscriptionEngine(rawValue: name)) }
-        transcriber.prompt = VocabularyPrompt.build(extraNames: attendeeTerms, vocabulary: Prefs.vocabularyTerms)
-        transcriber.promptTerms = VocabularyPrompt.buildTerms(extraNames: attendeeTerms, vocabulary: Prefs.vocabularyTerms)
-        transcriber.usedSpeakers = info.usedSpeakers
-        // E-1 goldens: EARL_REPROCESS_NO_SEPARATION=1 runs without speaker
-        // separation (Whisper's segment path); EARL_REPROCESS_WHISPER_CLI
-        // points at a working whisper-cli (vendor/bin's).
-        if Self.env["EARL_REPROCESS_NO_SEPARATION"] == "1" { transcriber.diarizer = nil }
-        if let cli = Self.env["EARL_REPROCESS_WHISPER_CLI"], !cli.isEmpty { transcriber.whisperPath = cli }
+        if let name = Self.env["EARL_REPROCESS_ENGINE"] { engines.chosen = try #require(TranscriptionEngine(rawValue: name)) }
+        // E-1 goldens: EARL_REPROCESS_WHISPER_CLI points at a working
+        // whisper-cli (vendor/bin's); EARL_REPROCESS_NO_SEPARATION=1 runs
+        // without speaker separation (Whisper's segment path).
+        if let cli = Self.env["EARL_REPROCESS_WHISPER_CLI"], !cli.isEmpty { engines.whisperPath = cli }
+        var transcriber = engines.pipeline(for: info)
+        if Self.env["EARL_REPROCESS_NO_SEPARATION"] == "1" { transcriber.separator = nil }
 
         let started = Date()
         let output = try await transcriber.transcribe(folder: folder) { _ in }

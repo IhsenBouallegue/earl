@@ -149,10 +149,10 @@ struct SpeakerNamesEvalTests {
             defer { try? FileManager.default.removeItem(at: work) }
             try FileManager.default.copyItem(at: dir.appendingPathComponent("system-16k.wav"),
                                              to: work.appendingPathComponent("system-16k.wav"))
-            var transcriber = Transcriber()
+            var transcriber = Pipeline.appDefaults()
             transcriber.prompt = nil
-            transcriber.diarizer = try await DiarizationEvalTests.diarizer()
-            transcriber.diarizeMic = false
+            transcriber.separator = try await DiarizationEvalTests.diarizer()
+            transcriber.separateMic = false
             let started = Date()
             let output = try await transcriber.transcribe(folder: work) { _ in }
             print("[names] seed \(seed): transcribed in \(DiarizationEvalTests.fmt(Date().timeIntervalSince(started))) s")

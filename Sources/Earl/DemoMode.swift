@@ -1,11 +1,8 @@
 import EarlCore
-import EarlAudio
 import EarlStages
-import EarlWhisper
 import EarlFluid
 import EarlLLM
 import AppKit
-import FluidAudio
 import SwiftUI
 
 // U-0: renders every screen with made-up data to PNG files, so the UI can be
@@ -216,10 +213,7 @@ private final class DemoRunner {
         DemoData.sparseFile(Prefs.modelsDir.appendingPathComponent("ggml-small.bin"), bytes: 487_601_967)
         DemoData.sparseFile(URL(fileURLWithPath: Prefs.vadModel), bytes: 885_098)
         // The speaker models, as Diarizer.isInstalled and LiveSpeakerModel.isInstalled look for them.
-        let names = ModelNames.OfflineDiarizer.self
-        let diarizerFiles = [names.segmentationFile, names.fbankFile, names.embeddingFile, names.pldaRhoFile]
-            .map { "\($0)/coremldata.bin" } + [names.pldaParameters]
-        for file in diarizerFiles {
+        for file in Diarizer.requiredFiles {
             DemoData.sparseFile(Diarizer().repoDir.appendingPathComponent(file), bytes: 5_500_000)
         }
         DemoData.sparseFile(LiveSpeakerModel.modelURL.appendingPathComponent("coremldata.bin"), bytes: 106_000_000)
@@ -402,7 +396,7 @@ private final class DemoRunner {
 
     /// D-2: one screen of the first-run window, for a colleague who has nothing set up yet.
     private func onboarding(_ name: String) async throws {
-        var s = SetupState(transcriberPresent: true, whisperModelPresent: false, vadPresent: false,
+        var s = SetupState(transcriberPresent: true, transcriberReady: false,
                            speakerModelsPresent: false, microphone: .notAsked, microphoneRestricted: false,
                            screenAudio: .notAsked, screenAudioAskedThisRun: false, notesReady: true)
         s.notesReady = !name.hasPrefix("onboarding-notes") // D-3: the note writer's page in the dots

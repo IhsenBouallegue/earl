@@ -1,9 +1,4 @@
 import EarlCore
-import EarlAudio
-import EarlStages
-import EarlWhisper
-import EarlFluid
-import EarlLLM
 import SwiftUI
 
 // E-1: correcting the notes by hand. Double-click a line on the front page

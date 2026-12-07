@@ -249,8 +249,6 @@ struct VocabularyTests {
     }
 
     @Test func transcriberHasNoPromptWithoutTerms() {
-        var t = Transcriber()
-        t.prompt = VocabularyPrompt.build(vocabulary: [])
-        #expect(t.prompt == nil)
+        #expect(VocabularyPrompt.build(vocabulary: []) == nil)
     }
 }

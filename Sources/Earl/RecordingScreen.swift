@@ -1,9 +1,6 @@
 import EarlCore
 import EarlAudio
 import EarlStages
-import EarlWhisper
-import EarlFluid
-import EarlLLM
 import SwiftUI
 
 // U-4: the recording screen. Top to bottom: a masthead with LIVE, the title and

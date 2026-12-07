@@ -8,14 +8,14 @@ import Testing
 @testable import EarlLLM
 
 struct SetupGuideTests {
-    var ready = SetupState(transcriberPresent: true, whisperModelPresent: true, vadPresent: true,
+    var ready = SetupState(transcriberPresent: true, transcriberReady: true,
                            speakerModelsPresent: true, microphone: .granted, microphoneRestricted: false,
                            screenAudio: .granted, screenAudioAskedThisRun: false, notesReady: true)
 
     @Test func readyMeansNothingLeft() { #expect(SetupGuide.next(ready) == nil) }
 
     @Test func modelsComeFirst() {
-        var s = ready; s.whisperModelPresent = false; s.microphone = .notAsked
+        var s = ready; s.transcriberReady = false; s.microphone = .notAsked
         #expect(SetupGuide.steps(s) == [.models, .microphone])
     }
 

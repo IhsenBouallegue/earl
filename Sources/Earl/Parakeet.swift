@@ -1,9 +1,4 @@
-import EarlCore
-import EarlAudio
-import EarlStages
-import EarlWhisper
 import EarlFluid
-import EarlLLM
 import EarlFluid
 import EarlLLM
 import Foundation
@@ -22,17 +17,6 @@ enum TranscriptionEngine: String, CaseIterable {
 
     static var current: TranscriptionEngine {
         Prefs.defaults.string(forKey: Prefs.Key.transcriptionEngine).flatMap(TranscriptionEngine.init) ?? .whisper
-    }
-
-    /// The model the job and the menu bar name: Whisper's file, or Parakeet Ultra.
-    static var currentModelName: String {
-        current == .parakeetUltra ? ParakeetEngine.modelName : WhisperModelOption.displayName(forPath: Prefs.whisperModel)
-    }
-
-    /// Whether the chosen transcriber can run now.
-    static var currentIsInstalled: Bool {
-        current == .parakeetUltra ? ParakeetEngine.isInstalled
-            : FileManager.default.fileExists(atPath: Prefs.whisperModel)
     }
 }
 

@@ -1,8 +1,4 @@
 import EarlCore
-import EarlAudio
-import EarlStages
-import EarlWhisper
-import EarlFluid
 import EarlLLM
 import Foundation
 
@@ -28,6 +24,8 @@ struct DiagnosticsSnapshot {
     var llmModel: String
     var meetingCount: Int
     var recentErrors: [String]
+    /// E-1: the transcriber that runs (Engines.transcriberName).
+    var transcriber: String = ""
 }
 
 enum Diagnostics {
@@ -75,6 +73,7 @@ enum Diagnostics {
         lines.append("Memory: \(s.memoryGB) GB")
 
         heading("Transcription")
+        if !s.transcriber.isEmpty { lines.append("Transcriber: \(s.transcriber)") }
         lines.append("whisper-cli: \(s.whisperPath.isEmpty ? "not found" : s.whisperPath)")
         lines.append("whisper version: \(s.whisperVersion ?? "unknown")")
         if s.models.isEmpty {
@@ -122,7 +121,7 @@ enum Diagnostics {
             mic: engine.microphoneRestricted ? "restricted" : perm(engine.microphone),
             screenAudio: perm(engine.screenAudio),
             llmURL: NotesEngine.baseURL(for: engine.notesBackend) ?? "—", llmReachable: engine.server.reachable, llmKind: kind, llmModel: engine.notesModel,
-            meetingCount: meetings.count, recentErrors: errors)
+            meetingCount: meetings.count, recentErrors: errors, transcriber: Engines().transcriberName)
     }
 
     private static func sysctlString(_ name: String) -> String? {

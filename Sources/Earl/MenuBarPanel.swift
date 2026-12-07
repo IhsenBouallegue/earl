@@ -1,8 +1,4 @@
 import EarlCore
-import EarlAudio
-import EarlStages
-import EarlWhisper
-import EarlFluid
 import EarlLLM
 import SwiftUI
 
@@ -308,7 +304,7 @@ struct EngineStatusLine: View {
     }
 
     private var models: String {
-        let whisper = TranscriptionEngine.currentModelName
+        let whisper = Engines().transcriberName
         guard Prefs.summariesEnabled else { return whisper }
         let model = engine.notesModel
         let llm = model.split(separator: "/").last.map(String.init) ?? model

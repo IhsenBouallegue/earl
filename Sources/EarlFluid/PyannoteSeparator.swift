@@ -45,7 +45,7 @@ package struct PyannoteSeparator: SpeakerSeparator {
     }
 
     /// Everything FluidAudio's offline pipeline loads, relative to `repoDir`.
-    private static let requiredFiles = [
+    package static let requiredFiles = [
         ModelNames.OfflineDiarizer.segmentationFile, ModelNames.OfflineDiarizer.fbankFile,
         ModelNames.OfflineDiarizer.embeddingFile, ModelNames.OfflineDiarizer.pldaRhoFile,
     ].map { "\($0)/coremldata.bin" } + [ModelNames.OfflineDiarizer.pldaParameters]

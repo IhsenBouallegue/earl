@@ -153,12 +153,13 @@ struct DiarizationEvalTests {
             let work = try tempDir()
             defer { try? FileManager.default.removeItem(at: work) }
             try FileManager.default.copyItem(at: meeting.system, to: work.appendingPathComponent("system-16k.wav"))
-            var transcriber = Transcriber()
-            transcriber.modelPath = whisperModel
+            var engines = Engines()
+            engines.whisperModel = whisperModel
+            var transcriber = Pipeline.appDefaults(engines)
             transcriber.language = language
             transcriber.prompt = nil
-            transcriber.diarizer = diarizer
-            transcriber.diarizeMic = false
+            transcriber.separator = diarizer
+            transcriber.separateMic = false
             let started = Date()
             let output = try await transcriber.transcribe(folder: work) { _ in }
             total = Date().timeIntervalSince(started)

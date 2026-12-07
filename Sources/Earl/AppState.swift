@@ -1,8 +1,6 @@
 import EarlCore
 import EarlAudio
 import EarlStages
-import EarlWhisper
-import EarlFluid
 import EarlLLM
 import AppKit
 import Foundation
@@ -358,7 +356,8 @@ final class AppState: ObservableObject {
         updateJob(id) { $0.startedAt = Date() }
         do {
             if kind == .full {
-                let modelName = TranscriptionEngine.currentModelName
+                let engines = Engines()
+                let modelName = engines.transcriberName
                 updateJob(id) {
                     $0.step = .transcribing
                     $0.model = modelName
@@ -367,14 +366,8 @@ final class AppState: ObservableObject {
                 update(id) { $0.status = .transcribing; $0.error = nil }
 
                 let started = Date()
-                var transcriber = Transcriber()
-                // Q-1: attendeeTerms drops mailing lists and "-Extern" suffixes,
-                // and adds the company name; buildTerms is kept alongside the
-                // prompt instead of re-parsed from its sentence.
-                let attendeeTerms = VocabularyPrompt.attendeeTerms(meeting.info.attendees ?? [], vocabulary: Prefs.vocabularyTerms) // R2-1
-                transcriber.prompt = VocabularyPrompt.build(extraNames: attendeeTerms, vocabulary: Prefs.vocabularyTerms)
-                transcriber.promptTerms = VocabularyPrompt.buildTerms(extraNames: attendeeTerms, vocabulary: Prefs.vocabularyTerms)
-                transcriber.usedSpeakers = meeting.info.usedSpeakers // R2-4
+                // R2-1, Q-1, R2-4: the meeting's attendees and headphones (Engines.pipeline).
+                let transcriber = engines.pipeline(for: meeting.info)
                 let output = try await transcriber.transcribe(folder: meeting.folder) { [weak self] event in
                     self?.updateJob(id) { job in
                         switch event {

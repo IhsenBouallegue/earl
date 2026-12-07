@@ -1,8 +1,5 @@
 import EarlCore
 import EarlAudio
-import EarlStages
-import EarlWhisper
-import EarlFluid
 import EarlLLM
 import SwiftUI
 
@@ -418,7 +415,7 @@ struct MeetingDetailsTab: View {
     private var transcriptionText: String {
         guard let model = meeting.info.transcriptionModel else { return "Not yet" }
         let took = meeting.info.transcriptionSeconds.map { " · took \(Format.duration($0))" } ?? ""
-        return "whisper.cpp, \(model)\(took)"
+        return Engines.transcriptionLine(model: model) + took
     }
 
     private var speakersText: String? {

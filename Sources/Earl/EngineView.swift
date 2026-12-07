@@ -1,7 +1,6 @@
 import EarlCore
 import EarlAudio
 import EarlStages
-import EarlWhisper
 import EarlFluid
 import EarlLLM
 import ServiceManagement
@@ -101,7 +100,7 @@ struct EngineView: View {
                   status: recordingOK ? .ok : .attention, statusText: recordingOK ? "Ready" : "Needs permission")
             arrow
             stage("Transcribe", icon: "waveform",
-                  detail: usesParakeet ? ParakeetEngine.modelName : WhisperModelOption.displayName(forPath: whisperModel),
+                  detail: Engines().transcriberName,
                   status: whisperOK ? .ok : .attention, statusText: whisperOK ? "Ready" : "Not set up")
             arrow
             stage("Summarize", icon: "sparkles", detail: summariesEnabled ? shortModel : "Off",

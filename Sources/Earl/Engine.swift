@@ -1,8 +1,5 @@
 import EarlCore
 import EarlAudio
-import EarlStages
-import EarlWhisper
-import EarlFluid
 import EarlLLM
 import AppKit
 import AVFoundation
@@ -155,10 +152,12 @@ final class Engine: ObservableObject {
     /// What's left before the first meeting, as SetupGuide sees it.
     var setupState: SetupState {
         // With Parakeet Ultra chosen and downloaded, Whisper isn't needed.
-        let parakeet = TranscriptionEngine.current == .parakeetUltra && ParakeetEngine.isInstalled
-        return SetupState(transcriberPresent: whisperInstalled || parakeet,
-                   whisperModelPresent: parakeet || FileManager.default.fileExists(atPath: Prefs.whisperModel),
-                   vadPresent: vadInstalled, speakerModelsPresent: Diarizer().isInstalled,
+        let engines = Engines()
+        let files = Engines.setupFiles(usesReadyParakeet: engines.usesReadyParakeet, whisperHelper: whisperInstalled,
+                                       whisperModel: FileManager.default.fileExists(atPath: engines.whisperModel),
+                                       vad: vadInstalled)
+        return SetupState(transcriberPresent: files.transcriberPresent, transcriberReady: files.transcriberReady,
+                   speakerModelsPresent: Diarizer().isInstalled,
                    microphone: microphone, microphoneRestricted: microphoneRestricted,
                    screenAudio: screenAudio, screenAudioAskedThisRun: screenAudioAskedThisRun,
                    notesReady: SetupState.notesReady(summariesEnabled: Prefs.summariesEnabled, backend: notesBackend))

@@ -9,7 +9,7 @@ import Testing
 
 /// D-2: the first-run window's flow and words, without the window.
 struct OnboardingTests {
-    var ready = SetupState(transcriberPresent: true, whisperModelPresent: true, vadPresent: true,
+    var ready = SetupState(transcriberPresent: true, transcriberReady: true,
                            speakerModelsPresent: true, microphone: .granted, microphoneRestricted: false,
                            screenAudio: .granted, screenAudioAskedThisRun: false, notesReady: true)
 
@@ -70,12 +70,12 @@ struct OnboardingTests {
     }
 
     @Test func firstLaunchStartsWithWelcome() {
-        var s = ready; s.whisperModelPresent = false; s.microphone = .notAsked; s.screenAudio = .notAsked
+        var s = ready; s.transcriberReady = false; s.microphone = .notAsked; s.screenAudio = .notAsked
         #expect(OnboardingFlow.resume(s, finishedBefore: false).screen == .welcome)
     }
 
     @Test func comingBackSkipsWelcome() {
-        var s = ready; s.whisperModelPresent = false
+        var s = ready; s.transcriberReady = false
         #expect(OnboardingFlow.resume(s, finishedBefore: true).screen == .step(.models))
     }
 
@@ -90,7 +90,7 @@ struct OnboardingTests {
     }
 
     @Test func pagesCountEveryScreenAhead() {
-        var s = ready; s.whisperModelPresent = false; s.screenAudio = .notAsked
+        var s = ready; s.transcriberReady = false; s.screenAudio = .notAsked
         #expect(OnboardingFlow.pages(s, from: .welcome)
                 == [.welcome, .step(.models), .step(.screenAudio), .step(.relaunch), .done])
         #expect(OnboardingFlow.pages(s, from: .step(.models))
@@ -101,7 +101,7 @@ struct OnboardingTests {
 
     var fresh: SetupState {
         var s = ready
-        s.whisperModelPresent = false; s.vadPresent = false; s.speakerModelsPresent = false
+        s.transcriberReady = false; s.speakerModelsPresent = false
         s.microphone = .notAsked; s.screenAudio = .notAsked
         return s
     }

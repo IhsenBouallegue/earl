@@ -207,15 +207,16 @@ struct ASREngineEvalTests {
             try FileManager.default.copyItem(at: meeting.folder.appendingPathComponent(name),
                                              to: work.appendingPathComponent(name))
         }
-        var transcriber = Transcriber()
-        if let cli = whisperCLI { transcriber.whisperPath = cli }
-        transcriber.modelPath = DiarizationEvalTests.whisperModel
+        // Whisper itself, whatever transcriber the settings name.
+        var transcriber = Pipeline.appDefaults()
+        transcriber.recognizer = WhisperRecognizer(path: whisperCLI ?? Prefs.whisperPath, model: DiarizationEvalTests.whisperModel,
+                                                   vadModel: Prefs.vadModel)
         transcriber.language = "auto"
         let names = meeting.truth.speakers.map(\.name)
         transcriber.prompt = VocabularyPrompt.build(extraNames: names, vocabulary: Prefs.vocabularyTerms)
         transcriber.promptTerms = VocabularyPrompt.buildTerms(extraNames: names, vocabulary: Prefs.vocabularyTerms)
-        transcriber.diarizer = diarizer
-        transcriber.diarizeMic = false
+        transcriber.separator = diarizer
+        transcriber.separateMic = false
         transcriber.usedSpeakers = false
         return try await transcriber.transcribe(folder: work) { _ in }.turns
     }
@@ -255,12 +256,13 @@ struct ASREngineEvalTests {
         // Whisper as `AppState.process` runs it on this meeting (the prompt
         // from its attendees, as ReprocessTool builds it), without names or notes.
         let terms = VocabularyPrompt.attendeeTerms(info.attendees ?? [], vocabulary: Prefs.vocabularyTerms)
-        var transcriber = Transcriber()
-        if let cli = whisperCLI { transcriber.whisperPath = cli }
+        var transcriber = Pipeline.appDefaults()
+        transcriber.recognizer = WhisperRecognizer(path: whisperCLI ?? Prefs.whisperPath, model: Prefs.whisperModel,
+                                                   vadModel: Prefs.vadModel)
         transcriber.prompt = VocabularyPrompt.build(extraNames: terms, vocabulary: Prefs.vocabularyTerms)
         transcriber.promptTerms = VocabularyPrompt.buildTerms(extraNames: terms, vocabulary: Prefs.vocabularyTerms)
         transcriber.usedSpeakers = info.usedSpeakers
-        transcriber.diarizer = diarizer
+        transcriber.separator = diarizer
         let whisperStarted = Date()
         let output = try await transcriber.transcribe(folder: folder) { _ in }
         print(String(format: "[asr] whisper + voices on %@: %.1f s, %d turns, %d words", folder.lastPathComponent,

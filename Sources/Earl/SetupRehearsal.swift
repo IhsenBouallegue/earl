@@ -1,8 +1,3 @@
-import EarlCore
-import EarlAudio
-import EarlStages
-import EarlWhisper
-import EarlFluid
 import EarlLLM
 import Foundation
 
@@ -47,7 +42,7 @@ final class SetupRehearsal {
     init(_ scenario: Scenario = .fresh, pace: Duration = .milliseconds(300)) {
         self.scenario = scenario
         self.pace = pace
-        var s = SetupState(transcriberPresent: true, whisperModelPresent: false, vadPresent: false,
+        var s = SetupState(transcriberPresent: true, transcriberReady: false,
                            speakerModelsPresent: false, microphone: .notAsked, microphoneRestricted: false,
                            screenAudio: .notAsked, screenAudioAskedThisRun: false, notesReady: false)
         switch scenario {
@@ -60,7 +55,7 @@ final class SetupRehearsal {
 
     /// What the listening tools still need to download.
     var neededBytes: Int64 {
-        state.whisperModelPresent && state.vadPresent && state.speakerModelsPresent ? 0 : Self.listeningToolsBytes
+        state.transcriberReady && state.speakerModelsPresent ? 0 : Self.listeningToolsBytes
     }
 
     func grantMicrophone() { state.microphone = .granted }
@@ -100,8 +95,7 @@ final class SetupRehearsal {
     private func arrived(_ step: SetupStep) {
         switch step {
         case .models:
-            state.whisperModelPresent = true
-            state.vadPresent = true
+            state.transcriberReady = true
             state.speakerModelsPresent = true
         case .notes: state.notesReady = true
         default: break

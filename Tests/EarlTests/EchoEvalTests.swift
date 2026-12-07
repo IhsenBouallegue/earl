@@ -158,13 +158,14 @@ struct EchoEvalTests {
             let leftovers = { Set((try? fm.contentsOfDirectory(atPath: fm.temporaryDirectory.path)) ?? []).filter { $0.hasPrefix("earl-mic-clean-") } }
             let cleanBefore = leftovers()
 
-            var transcriber = Transcriber()
-            transcriber.whisperPath = Prefs.defaultWhisperPath
-            transcriber.modelPath = Prefs.defaultWhisperModel
+            var engines = Engines()
+            engines.whisperPath = Prefs.defaultWhisperPath
+            engines.whisperModel = Prefs.defaultWhisperModel
+            var transcriber = Pipeline.appDefaults(engines)
             transcriber.language = "auto"
             transcriber.prompt = nil
-            transcriber.diarizer = nil
-            transcriber.diarizeMic = false
+            transcriber.separator = nil
+            transcriber.separateMic = false
             transcriber.usedSpeakers = usedSpeakers
             let statuses = StatusLog()
             let started = Date()

@@ -25,6 +25,18 @@ struct DiagnosticsTests {
         #expect(!r.contains("anna"))
     }
 
+    /// E-1: the report names the transcriber that runs, not only Whisper's helper.
+    @Test func reportNamesTheTranscriber() {
+        var snap = Self.empty
+        snap.transcriber = ParakeetEngine.modelName
+        #expect(Diagnostics.report(snap).contains("Transcriber: \(ParakeetEngine.modelName)"))
+    }
+
+    static let empty = DiagnosticsSnapshot(version: "dev", build: "dev", macOS: "26", chip: "?", memoryGB: 8, bundlePath: "", whisperPath: "",
+                                           whisperVersion: nil, models: [:], vad: false, speakerModels: false, mic: "granted",
+                                           screenAudio: "granted", llmURL: "", llmReachable: false, llmKind: "", llmModel: "",
+                                           meetingCount: 0, recentErrors: [])
+
     @Test func errorsAreMaskedAndCut() {
         let long = "/Users/bob/x.wav " + String(repeating: "a", count: 300)
         let snap = DiagnosticsSnapshot(version: "dev", build: "dev", macOS: "26", chip: "?", memoryGB: 8, bundlePath: "", whisperPath: "",
