@@ -361,7 +361,7 @@ extension Prefs {
     /// and 9 minutes with it on a real meeting (NotesEvalTests).
     static func notesThinking(_ model: String) -> Bool {
         // D-3: the built-in note writers never think (`reasoning_effort: "none"`); that's how they were chosen.
-        if BuiltInModel.all.contains(where: { $0.id == model }) { return false }
+        if BuiltInModel.known.contains(where: { $0.id == model }) { return false }
         return (Prefs.defaults.stringArray(forKey: Key.thinkingModels) ?? []).contains(model)
     }
     static func setNotesThinking(_ on: Bool, for model: String) {
@@ -402,11 +402,11 @@ struct ModelSpeed: Equatable {
 
 enum ModelAdvice {
     /// The strongest general model that fits in memory: the most parameters,
-    /// then the finer quantization. A model fits when its weights take under
-    /// half the memory (45 %), which leaves room for the context and other apps.
+    /// then the finer quantization. A model fits when what it holds in memory
+    /// takes under half of it (45 %), which leaves room for the context and other apps.
     static func recommended(_ models: [LMStudioModel], memory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> String? {
         let fitting = models.filter { m in
-            guard m.isLLM, let size = m.size_bytes, m.billions != nil else { return false }
+            guard m.isLLM, let size = m.memoryBytes, m.billions != nil else { return false }
             return Double(size) <= Double(memory) * 0.45
         }
         return fitting.max { a, b in

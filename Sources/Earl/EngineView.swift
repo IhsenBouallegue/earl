@@ -315,7 +315,7 @@ struct EngineView: View {
     /// This Mac's tier first, then any other built-in note writer on disk (so it can go).
     private var builtInModels: [BuiltInModel] {
         let mine = BuiltInModel.forMemory(ProcessInfo.processInfo.physicalMemory)
-        return [mine] + BuiltInModel.all.filter { $0 != mine && engine.builtInInstalled[$0.file] != nil }
+        return [mine] + BuiltInModel.known.filter { $0 != mine && engine.builtInInstalled[$0.file] != nil }
     }
 
     /// A built-in note writer: Download, its progress, or its size and the Trash, like the whisper rows.

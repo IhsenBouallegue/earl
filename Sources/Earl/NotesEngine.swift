@@ -19,8 +19,11 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
     let bytes: Int64
     /// The smallest Mac (GB of memory) this tier is for.
     let minMemoryGB: Int
+    /// Extra llama-server flags this model needs.
+    let serverFlags: [String]
 
-    init(id: String, name: String, repo: String, file: String, sha256: String, bytes: Int64, minMemoryGB: Int) {
+    init(id: String, name: String, repo: String, file: String, sha256: String, bytes: Int64, minMemoryGB: Int,
+         serverFlags: [String] = []) {
         self.id = id
         self.name = name
         self.file = file
@@ -28,6 +31,7 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
         self.sha256 = sha256
         self.bytes = bytes
         self.minMemoryGB = minMemoryGB
+        self.serverFlags = serverFlags
     }
 
     // The 8/16/32 GB tiers ship at ~98.9 % owners (no model under 27B reached 100 %): docs/benchmarks.md, D-3.
@@ -45,11 +49,26 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
                      file: "gemma-4-12B-it-Q4_K_M.gguf",
                      sha256: "95d83ba36642b1f385fb906b5962a71763361be3bac930a709945f72d97473f8",
                      bytes: 7_381_382_944, minMemoryGB: 32),
+        // Notes eval, 2026-12-07: 100 % owners like Qwen3.8 27B, 3.5× faster. Its n-gram
+        // table (14 of 36 GB) stays on disk, so it holds ~22 GB in memory.
+        BuiltInModel(id: "qwen4-35b-a3b", name: "Qwen4 35B-A3B", repo: "lmstudio-community/Qwen4-35B-A3B-GGUF",
+                     file: "Qwen4-35B-A3B-Q4_K_M.gguf",
+                     sha256: "f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b",
+                     bytes: 36_078_191_840, minMemoryGB: 64,
+                     serverFlags: ["--load-mode", "mmap", "--lazy-mode", "on", "-ot", "per_layer_token_embd=CPU"]),
+    ]
+
+    /// No longer offered, but still run for those who downloaded them, until
+    /// their tier's current model is there too.
+    static let retired: [BuiltInModel] = [
         BuiltInModel(id: "qwen3.8-27b", name: "Qwen3.8 27B", repo: "lmstudio-community/Qwen3.8-27B-GGUF",
                      file: "Qwen3.8-27B-Q4_K_M.gguf",
                      sha256: "e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520",
                      bytes: 16_810_714_336, minMemoryGB: 64),
     ]
+
+    /// Every model Earl recognises on disk: the offered ones, then the retired.
+    static var known: [BuiltInModel] { all + retired }
 
     /// The tier for this much memory: the largest whose `minMemoryGB` it
     /// reaches; below the smallest tier, the smallest.
@@ -63,7 +82,10 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
     /// that suits its memory. nil when none suits it (a larger tier's file
     /// would swap), so the right-size download is offered instead.
     static func best(of downloaded: [BuiltInModel], memory: UInt64) -> BuiltInModel? {
-        downloaded.filter { fits($0, memory: memory) }.max { $0.minMemoryGB < $1.minMemoryGB }
+        // Within a tier, the offered model before a retired one.
+        downloaded.filter { fits($0, memory: memory) }.max { a, b in
+            (a.minMemoryGB, a.isOffered ? 1 : 0) < (b.minMemoryGB, b.isOffered ? 1 : 0)
+        }
     }
 
     /// This tier or a smaller one: a larger tier's model would make this Mac swap.
@@ -79,7 +101,9 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
         fits(model, memory: memory) ? nil : needsMoreMemory
     }
 
-    static func matching(sha256: String) -> BuiltInModel? { all.first { $0.sha256 == sha256 } }
+    static func matching(sha256: String) -> BuiltInModel? { known.first { $0.sha256 == sha256 } }
+
+    var isOffered: Bool { Self.all.contains(self) }
 
     var displayName: String { name }
     /// "5.3 GB", as Finder counts.
@@ -101,7 +125,7 @@ struct BuiltInModel: Equatable, Hashable, Sendable {
         (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
     }
     /// The built-in models whose file is on this Mac.
-    static var downloaded: [BuiltInModel] { all.filter { $0.fileURL != nil } }
+    static var downloaded: [BuiltInModel] { known.filter { $0.fileURL != nil } }
 }
 
 enum NotesBackend: Equatable {

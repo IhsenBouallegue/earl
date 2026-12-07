@@ -48,6 +48,18 @@ struct LMStudioModel: Decodable, Hashable, Identifiable {
     /// Billions of parameters, from "27B", "4B", "E4B" or the model name.
     var billions: Double? { Self.billions(params: params_string, id: key) }
 
+    /// What the model holds in memory. Qwen4's n-gram table (14.1 of the Q4
+    /// file's 36.1 GB) stays on disk: llama.cpp maps it and reads the few rows
+    /// each token needs (25 GB resident, measured; docs/benchmarks.md).
+    var memoryBytes: Int64? {
+        guard let size = size_bytes else { return nil }
+        guard architecture?.lowercased().hasPrefix("qwen4") == true else { return size }
+        return Int64(Double(size) * (1 - Self.qwen4TableShare))
+    }
+
+    /// The n-gram table's share of a Qwen4-35B-A3B Q4_K_M file.
+    static let qwen4TableShare = 0.39
+
     static func billions(params: String?, id: String) -> Double? {
         // "27B", "3.8B", "e4b", "qwen3-30b-a3b" (the first "<n>b" is the total).
         guard let pattern = try? Regex<(Substring, Substring)>(#"(?i)(?:^|[^a-z0-9.])e?(\d+(?:\.\d+)?)b(?:$|[^a-z])"#)

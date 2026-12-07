@@ -170,6 +170,26 @@ struct ReliableNotesTests {
         #expect(ModelAdvice.sizeText(models[0]).hasPrefix("27B · Q4_K_M · "))
     }
 
+    /// Qwen4's file is 39 % n-gram table, which stays on disk (read a few rows
+    /// per token): a 36 GB Q4 file holds ~22 GB in memory, so it suits 64 GB Macs.
+    @Test func qwen4CountsOnlyWhatStaysInMemory() throws {
+        let json = """
+            {"models": [
+             {"type":"llm","key":"qwen/qwen3.8-27b","architecture":"qwen35","params_string":"27B","size_bytes":17742039110,"quantization":{"name":"Q4_K_M","bits_per_weight":4}},
+             {"type":"llm","key":"qwen4-35b-a3b","architecture":"qwen4exp","params_string":"35B","size_bytes":36078191840,"quantization":{"name":"Q4_K_M","bits_per_weight":4}}
+            ]}
+            """
+        struct List: Decodable { let models: [LMStudioModel] }
+        let models = try JSONDecoder().decode(List.self, from: Data(json.utf8)).models
+        let gb: UInt64 = 1 << 30
+        #expect(models[1].memoryBytes! < 23_000_000_000)
+        #expect(models[0].memoryBytes == 17742039110)
+        #expect(ModelAdvice.recommended(models, memory: 96 * gb) == "qwen4-35b-a3b")
+        #expect(ModelAdvice.recommended(models, memory: 64 * gb) == "qwen4-35b-a3b")
+        #expect(ModelAdvice.recommended(models, memory: 48 * gb) == "qwen4-35b-a3b")
+        #expect(ModelAdvice.recommended(models, memory: 32 * gb) == nil)
+    }
+
     // MARK: Checking answers
 
     @Test func validation() {

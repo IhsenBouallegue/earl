@@ -278,6 +278,36 @@ lmstudio-community; Apache-2.0 throughout.
 - Qwen3 *Thinking*-2507 models were left out: they always think, and the
   reasoning ends up in the notes.
 
+## Qwen4-35B-A3B, 2026-12-07
+
+A mixture of experts: 35B parameters, about 3B used per token, plus a ~20B
+n-gram table. Q4_K_M from lmstudio-community, 36.1 GB, of which the table is
+14.1 GB. llama-server b12977 (older builds refuse its tokenizer, `qwen4`),
+same flags as D-3, thinking off (`reasoning_effort: "none"`: 0 characters of
+reasoning in every answer). `NotesEvalTests`, new prompt, seeds 1–6 of the
+realistic, german, requests and requests-de presets (24 meetings), M3 Max.
+
+| Model | Owners right | Recall | Right language | s/meeting (realistic + german) |
+|---|---|---|---|---|
+| **Qwen4 35B-A3B** | 147/147 (100 %) | 99.3 % | 24/24 | 14 (~55 tok/s) |
+| Qwen3.8 27B (D-3) | 43/43 (100 %) | | 3/3 | 49 |
+
+- The one miss: a task Me agreed to in a German meeting was left out (not
+  given to someone else).
+- **N-gram table on disk** (`--load-mode mmap --lazy-mode on -ot
+  per_layer_token_embd=CPU`, german preset): same owners and language,
+  15 s/meeting, 23.4 GB resident against 25.1 GB without. llama.cpp maps the
+  table either way and each token reads 16 rows of it, so about 22 GB stays in
+  memory, not 36. Earl counts it that way for its LM Studio advice and runs
+  its built-in copy with these flags.
+- **N-gram speculative decoding** (`--spec-type ngram-mod`): 5 % of drafts
+  accepted, 14 s/meeting, no gain: notes rephrase, they don't copy the
+  transcript.
+- **MTP** (the model's own draft head): a small gain in a hand test, not
+  measured here.
+- Chosen for the 64 GB tier, replacing Qwen3.8 27B (still run for those who
+  have it). The download doubles, 16.8 → 36.1 GB.
+
 ## Notes that remember (S-1), real weekly, qwen3.8-27b, thinking off
 
 Notes-only replay (`EARL_REPROCESS_NOTES_ONLY=1`) of a 46-min German weekly

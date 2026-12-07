@@ -93,9 +93,10 @@ actor BuiltInServer {
 
     /// The command line: local only, the model's whole context, one request at a
     /// time, and errors only in the log (its info level names what's being written up).
-    static func arguments(model: String, context: Int, port: Int) -> [String] {
+    /// `extra`: the model's own flags (BuiltInModel.serverFlags).
+    static func arguments(model: String, context: Int, port: Int, extra: [String] = []) -> [String] {
         ["-m", model, "-c", String(context), "--host", "127.0.0.1", "--port", String(port),
-         "-ngl", "999", "-fa", "on", "--jinja", "--no-webui", "-np", "1", "--log-verbosity", "1"]
+         "-ngl", "999", "-fa", "on", "--jinja", "--no-webui", "-np", "1", "--log-verbosity", "1"] + extra
     }
 
     /// Earl's environment, plus: a key every request needs (other apps on this Mac
@@ -220,7 +221,8 @@ actor BuiltInServer {
         guard FileManager.default.fileExists(atPath: want.model) else { throw PipelineError.message(Self.notDownloaded) }
         let port = try Self.freePort()
         let key = Self.newKey()
-        let p = try launch(Self.arguments(model: want.model, context: want.context, port: port),
+        let extra = BuiltInModel.known.first { $0.path.path == want.model }?.serverFlags ?? []
+        let p = try launch(Self.arguments(model: want.model, context: want.context, port: port, extra: extra),
                            Self.environment(ProcessInfo.processInfo.environment, apiKey: key))
         process = p
         running = want

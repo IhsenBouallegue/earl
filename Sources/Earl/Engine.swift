@@ -111,7 +111,7 @@ final class Engine: ObservableObject {
         installedModels = models
         vadInstalled = fm.fileExists(atPath: Prefs.vadModel)
         var notes: [String: Int64] = [:]
-        for model in BuiltInModel.all where model.fileURL != nil { notes[model.file] = model.bytes }
+        for model in BuiltInModel.known where model.fileURL != nil { notes[model.file] = model.bytes }
         if notes != builtInInstalled { builtInInstalled = notes }
 
         if let meetings {

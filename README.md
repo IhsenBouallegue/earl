@@ -36,8 +36,9 @@ they're first needed:
 
 **Notes** need a model in LM Studio. Earl starts the server and loads the
 model itself, with a context large enough for the meeting. On an M-series Mac
-with 64 GB or more, `qwen/qwen3.8-27b` with thinking off gives the best notes
-(about 2 min per 30-minute meeting). `google/gemma-4-e4b` is the fast
+with 48 GB or more, Qwen4 35B-A3B (`qwen4-35b-a3b`) with thinking off gives the
+best notes, about 3.5× faster than `qwen/qwen3.8-27b` with the same accuracy.
+It needs a recent LM Studio runtime. `google/gemma-4-e4b` is the fast
 fallback. See `docs/benchmarks.md`.
 
 **Speaker models** are downloaded from Under the Hood → Speakers: speaker

@@ -53,6 +53,35 @@ struct BuiltInModelTests {
         #expect(BuiltInModel.best(of: [Self.tier16], memory: Self.gb(8)) == nil)
     }
 
+    /// The 64 GB tier is Qwen4-35B-A3B (notes eval 2026-12-07). Qwen3.8 27B, its
+    /// tier before, is no longer offered but still runs for those who have it,
+    /// until Qwen4 is there too.
+    @Test func qwen4ReplacesQwen38AtSixtyFour() throws {
+        #expect(Self.tier64.id == "qwen4-35b-a3b")
+        #expect(Self.tier64.bytes == 36_078_191_840)
+        let old = try #require(BuiltInModel.retired.first { $0.id == "qwen3.8-27b" })
+        #expect(old.minMemoryGB == 64)
+        #expect(!BuiltInModel.all.contains(old))
+        #expect(BuiltInModel.known.contains(old))
+        #expect(BuiltInModel.matching(sha256: old.sha256) == old)
+        #expect(Set(BuiltInModel.known.map(\.sha256)).count == BuiltInModel.known.count)
+        let m64 = Self.gb(64)
+        #expect(BuiltInModel.forMemory(m64) == Self.tier64)
+        #expect(BuiltInModel.best(of: [old], memory: m64) == old)
+        #expect(BuiltInModel.best(of: [old, Self.tier64], memory: m64) == Self.tier64)
+        #expect(BuiltInModel.best(of: [Self.tier64, old], memory: m64) == Self.tier64)
+        #expect(BuiltInModel.best(of: [old, Self.tier32], memory: m64) == old)
+        #expect(BuiltInModel.best(of: [old], memory: Self.gb(32)) == nil)
+    }
+
+    /// Qwen4 keeps its n-gram table on disk; other models load as before.
+    @Test func qwen4ReadsItsNgramTableFromDisk() {
+        #expect(Self.tier64.serverFlags == ["--load-mode", "mmap", "--lazy-mode", "on", "-ot", "per_layer_token_embd=CPU"])
+        for m in BuiltInModel.known where m != Self.tier64 { #expect(m.serverFlags.isEmpty) }
+        let a = BuiltInServer.arguments(model: "/m.gguf", context: 32768, port: 52100, extra: Self.tier64.serverFlags)
+        #expect(Array(a.suffix(6)) == Self.tier64.serverFlags)
+    }
+
     @Test func tooLargeForThisMacMeansNothingWritesNotes() {
         let f = FoundServers(userURL: nil, lmStudioModels: nil, lmStudioInstalled: false, ollamaModels: nil,
                              builtInDownloaded: [Self.tier64])
