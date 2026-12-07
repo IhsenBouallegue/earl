@@ -41,6 +41,9 @@ package struct PyannoteSeparator: SpeakerSeparator {
         var config = OfflineDiarizerConfig()
         config.segmentation.stepRatio = 0.1
         config.embedding.minSegmentDurationSeconds = 0.4
+        // L-1: overlapping speech kept (FluidAudio 0.18 default): 88.1 % of words
+        // to the right speaker against 87.5 % exclusive, 12 synthetic meetings.
+        config.postProcessing.exclusiveSegments = false
         return config
     }
 

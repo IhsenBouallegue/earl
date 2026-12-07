@@ -10,7 +10,7 @@ import Foundation
 /// pyannote's knobs, as `--param` (they were EARL_EVAL_THRESHOLD, _FA, … before E-1).
 enum PyannoteParams {
     static let keys: Set<String> = ["threshold", "fa", "fb", "num", "reembed", "minseg", "step", "mingap", "minon", "minoff",
-                                    "overlap", "overlap-segments", "unconstrained", "consolidate", "small", "smallsim", "fold"]
+                                    "overlap", "overlap-segments", "exclusiveSegments", "unconstrained", "consolidate", "small", "smallsim", "fold"]
 
     static func apply(_ p: [String: String], to d: inout PyannoteSeparator) {
         func num(_ k: String) -> Double? { p[k].flatMap(Double.init) }
@@ -26,6 +26,7 @@ enum PyannoteParams {
         if let x = num("minoff") { d.config.segmentation.minDurationOff = x }
         if p["overlap"] == "1" { d.config.embedding.excludeOverlap = false }
         if p["overlap-segments"] == "1" { d.config.postProcessing.exclusiveSegments = false }
+        if let x = p["exclusiveSegments"] { d.config.postProcessing.exclusiveSegments = x == "true" }
         if p["unconstrained"] == "1" { d.config.clustering.constrainedAssignment = false }
         // Small-voice consolidation: "0" off, "1" on with the defaults.
         if let x = p["consolidate"] { d.consolidation = x == "0" ? nil : d.consolidation ?? .init() }

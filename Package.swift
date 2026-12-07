@@ -5,9 +5,9 @@ let package = Package(
     name: "Earl",
     platforms: [.macOS(.v26)],
     dependencies: [
-        // R2-2: speaker diarization on the Neural Engine. Pinned exactly; no
-        // traits, so the text-normalization engine used only by its TTS isn't linked.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.3", traits: []),
+        // R2-2: speaker diarization on the Neural Engine. Pinned exactly; only the
+        // Diarizer trait, so its text normalization and TTS aren't linked.
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.5", traits: ["Diarizer"]),
         // D-4: automatic updates from a signed feed. 2.10 is too new to trust.
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.6"),
     ],

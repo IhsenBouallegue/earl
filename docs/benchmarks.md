@@ -162,6 +162,24 @@ since the Q-1 to Q-3 changes are counted apart where it matters.
 - **Short turns:** 194 under 3 words (10 %); 17 of 84 short call turns sit
   between two turns of the same other voice within 1 s.
 
+## FluidAudio 0.18.5 (L-1)
+
+`tools/lab.sh speakers pyannote --presets clean,realistic,hard,german --seeds 1,2,3`,
+12 meetings × 5 min, mean over meetings:
+
+| Version | Words lost | Right speaker |
+|---|---|---|
+| 0.17.3 | 10.1 % | 86.3 % |
+| 0.18.5, overlapping speech kept (its default, Earl's) | 10.1 % | 88.1 % |
+| 0.18.5, `--param exclusiveSegments=true` | 10.1 % | 87.5 % |
+
+- Right speaker by preset: clean +4.8 points, hard +1.5, realistic +0.8, German +0.4.
+- Golden transcripts of four real meetings: Whisper's words are unchanged;
+  0.07–0.65 % of words go to another speaker. Parakeet Ultra keeps
+  0.2–2.1 % more words, in short runs of 1–7, none of them repeats.
+- FluidAudio is linked with its `Diarizer` trait only (diarization became a
+  trait in 0.18).
+
 ## Speaker separation (R2-2, FluidAudio 0.17.1)
 
 Measured with `tools/lab.sh speakers pyannote --presets clean,realistic,german,hard --seeds 1,…,9`
