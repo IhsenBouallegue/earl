@@ -31,6 +31,34 @@ struct LiveStageTests {
         return b
     }
 
+    /// What ScreenCaptureKit hands over for a Bluetooth headset mic:
+    /// interleaved Int16, 16 kHz, 320 frames a buffer.
+    private func int16Buffer(_ samples: [Float], rate: Double = 16000) -> AVAudioPCMBuffer {
+        let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true)!
+        let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
+        b.frameLength = AVAudioFrameCount(samples.count)
+        for (i, s) in samples.enumerated() { b.int16ChannelData![0][i] = Int16(s * 32767) }
+        return b
+    }
+
+    @Test func int16MicCountsAsSoundAndReachesTheTap() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let tap = LiveTap()
+        let writer = TrackWriter(url: dir.appendingPathComponent("mic.wav"), recordingStart: .now(), tap: tap)
+        // Speech at about -20 dB, as a headset wearer talks.
+        let samples = (0..<320).map { Float(sin(Double($0) * 0.2)) * 0.14 }
+        writer.append(int16Buffer(samples), at: CMTime(value: 0, timescale: 16000))
+        #expect(writer.level > 0.5)
+        #expect(writer.lastSound != nil)
+        writer.close()
+        let drained = tap.drain()
+        #expect(drained.rate == 16000)
+        #expect(drained.samples.count == 320)
+        #expect(abs((drained.samples.first { $0 != 0 } ?? 0) - samples.first { $0 != 0 }!) < 0.001)
+    }
+
     @Test func tapHandsOverEverythingAndDropsOnlyWhenAnalysisStalls() {
         let tap = LiveTap()
         tap.push(buffer([1, 2, 3]))

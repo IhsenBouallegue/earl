@@ -84,10 +84,11 @@ final class TrackWriter {
     }
 
     private func measure(_ buffer: AVAudioPCMBuffer) {
-        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-        var sum: Float = 0
-        for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
-        let rms = (sum / Float(buffer.frameLength)).squareRoot()
+        guard let rms = buffer.withFirstChannel({ samples -> Float in
+            var sum: Float = 0
+            for x in samples { sum += x * x }
+            return (sum / Float(samples.count)).squareRoot()
+        }) else { return }
         let db = 20 * log10(max(rms, 1e-7))
         // Map -60 dB...0 dB to 0...1.
         let level = min(1, max(0, (db + 60) / 60))

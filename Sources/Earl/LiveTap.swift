@@ -27,9 +27,12 @@ final class LiveTap: @unchecked Sendable {
 
     /// Called on the audio queue with each captured buffer (first channel only).
     func push(_ buffer: AVAudioPCMBuffer) {
-        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-        let n = Int(buffer.frameLength)
         let sampleRate = buffer.format.sampleRate
+        buffer.withFirstChannel { append($0, rate: sampleRate) }
+    }
+
+    private func append(_ samples: UnsafeBufferPointer<Float>, rate sampleRate: Double) {
+        let n = samples.count
         lock.lock()
         if sampleRate != rate {
             // A new format: what's left in the inbox was at the old rate.
@@ -43,7 +46,7 @@ final class LiveTap: @unchecked Sendable {
             inbox.removeFirst(drop)
             dropped += drop
         }
-        inbox.append(contentsOf: UnsafeBufferPointer(start: samples, count: min(n, limit)))
+        inbox.append(contentsOf: UnsafeBufferPointer(rebasing: samples[..<min(n, limit)]))
         lock.unlock()
     }
 
@@ -210,5 +213,28 @@ enum EchoCheck {
         }
         guard aa > 1e-3, bb > 1e-3 else { return 0 }
         return ab / (aa * bb).squareRoot()
+    }
+}
+
+extension AVAudioPCMBuffer {
+    /// The first channel as floats in -1...1, whatever the capture format.
+    /// ScreenCaptureKit hands over a Bluetooth headset mic as interleaved
+    /// Int16, which has no `floatChannelData`: read only that, the mic
+    /// looked silent ("Mic quiet for 16 min" while talking).
+    func withFirstChannel<R>(_ body: (UnsafeBufferPointer<Float>) -> R) -> R? {
+        let n = Int(frameLength)
+        guard n > 0 else { return nil }
+        let stride = format.isInterleaved ? Int(format.channelCount) : 1
+        if let f = floatChannelData?[0] {
+            if stride == 1 { return body(UnsafeBufferPointer(start: f, count: n)) }
+            return (0..<n).map { f[$0 * stride] }.withUnsafeBufferPointer(body)
+        }
+        if let s = int16ChannelData?[0] {
+            return (0..<n).map { Float(s[$0 * stride]) / 32768 }.withUnsafeBufferPointer(body)
+        }
+        if let s = int32ChannelData?[0] {
+            return (0..<n).map { Float(Double(s[$0 * stride]) / 2_147_483_648) }.withUnsafeBufferPointer(body)
+        }
+        return nil
     }
 }
