@@ -111,11 +111,28 @@ struct ReprocessTool {
         transcriber.prompt = WhisperPrompt.build(extraNames: attendeeTerms)
         transcriber.promptTerms = WhisperPrompt.buildTerms(extraNames: attendeeTerms)
         transcriber.usedSpeakers = info.usedSpeakers
+        // E-1 goldens: EARL_REPROCESS_NO_SEPARATION=1 runs without speaker
+        // separation (Whisper's segment path); EARL_REPROCESS_WHISPER_CLI
+        // points at a working whisper-cli (vendor/bin's).
+        if Self.env["EARL_REPROCESS_NO_SEPARATION"] == "1" { transcriber.diarizer = nil }
+        if let cli = Self.env["EARL_REPROCESS_WHISPER_CLI"], !cli.isEmpty { transcriber.whisperPath = cli }
 
         let started = Date()
         let output = try await transcriber.transcribe(folder: folder) { _ in }
         print(String(format: "[reprocess] transcribed in %.1f s, %d turns, %d words",
                      Date().timeIntervalSince(started), output.turns.count, NotesGate.wordCount(output.turns)))
+
+        // E-1 goldens: EARL_REPROCESS_TRANSCRIPT_ONLY=1 stops here, writing
+        // only the turns (sorted keys), since names and notes use a language
+        // model and are not repeatable.
+        if env["EARL_REPROCESS_TRANSCRIPT_ONLY"] == "1" {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode(output.turns).write(to: folder.appendingPathComponent("transcript-raw.json"))
+            print("[reprocess] wrote transcript-raw.json")
+            return
+        }
 
         // A placeholder root: every MeetingStore call below names its own folder.
         let store = MeetingStore(root: folder.deletingLastPathComponent())
