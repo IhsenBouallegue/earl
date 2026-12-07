@@ -118,6 +118,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/tools/use-xcode.sh"
 swift build --package-path "$ROOT" >&2
 BIN="$(swift build --package-path "$ROOT" --show-bin-path)"
 
