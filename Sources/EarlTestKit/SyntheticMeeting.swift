@@ -192,6 +192,13 @@ package struct SyntheticMeeting {
         package var pitch = 1.0
         /// R3-3: the same voice faster or slower than its seeded rate.
         package var rateScale = 1.0
+
+        package init(voice: String, name: String, pitch: Double = 1.0, rateScale: Double = 1.0) {
+            self.voice = voice
+            self.name = name
+            self.pitch = pitch
+            self.rateScale = rateScale
+        }
     }
 
     package struct Config {

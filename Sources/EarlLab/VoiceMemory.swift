@@ -1,36 +1,20 @@
+import EarlCore
+import EarlFluid
+import EarlStages
+import EarlTestKit
 import Foundation
-import Testing
-@testable import Earl
-@testable import EarlCore
-@testable import EarlTestKit
-@testable import EarlAudio
-@testable import EarlStages
-@testable import EarlWhisper
-@testable import EarlFluid
-@testable import EarlLLM
 
-/// R3-3 calibration: voice prints from synthetic meetings (T-1), diarization
-/// only (no whisper, no LLM), to choose the voice-memory thresholds.
-///
-///     EARL_EVAL_VOICES=1 EARL_EVAL_MODELS=<copy of the speaker models> ./test.sh --filter VoiceMemoryEvalTests
-///
-/// Per seed, four `realistic` meetings with pinned voices:
-/// - `enroll`: Sarah, Tom, Megan and Lisa, whose prints go into the library;
-/// - `later`: Megan, Sarah and Tom again (other lines, other seed) with a stranger;
-/// - `shifted`: all four with pitch ±6 % or speed ±15 %;
-/// - `strangers`: four other `say` voices, Karen (whom R2-2 confuses with
-///   Samantha) in each.
-///
-/// Optional: `EARL_EVAL_VOICES_SEEDS` (default 1,2,3), `EARL_EVAL_VOICES_MINUTES`
-/// (default 4), `EARL_EVAL_VOICES_CACHE` (keeps meetings and voice prints, so
-/// reruns only redo the arithmetic).
-@Suite(.serialized)
-struct VoiceMemoryEvalTests {
+/// R3-3, moved from VoiceMemoryEvalTests (E-1): voice prints from synthetic
+/// meetings (diarization only) against a voice library, to choose the
+/// voice-memory thresholds (`--param strict=… attendee=…`). Per seed, four
+/// realistic meetings with pinned voices: `enroll` (Sarah, Tom, Megan, Lisa,
+/// whose prints are learned), `later` (three of them again with a stranger),
+/// `shifted` (all four, pitch ±6 % or speed ±15 %), `strangers` (four other
+/// voices, Karen, whom pyannote confuses with Samantha, in each).
+enum VoiceMemory {
+    static func fmt1(_ x: Double) -> String { String(format: "%.1f", x) }
+
     typealias V = SyntheticMeeting.Voice
-    static let env = ProcessInfo.processInfo.environment
-    static let enabled = env["EARL_EVAL_VOICES"] != nil && EvalSupport.modelsDir != nil
-    static let seeds = (env["EARL_EVAL_VOICES_SEEDS"] ?? "1,2,3").split(separator: ",").compactMap { UInt64($0) }
-    static let minutes = Double(env["EARL_EVAL_VOICES_MINUTES"] ?? "") ?? 4
 
     static let sarah = V(voice: "Samantha", name: "Sarah"), tom = V(voice: "Daniel", name: "Tom")
     static let megan = V(voice: "Moira", name: "Megan"), lisa = V(voice: "Tessa", name: "Lisa")
@@ -67,34 +51,10 @@ struct VoiceMemoryEvalTests {
         var embedding: [Float]
     }
 
-    @Test(.enabled(if: enabled, "Set EARL_EVAL_VOICES and EARL_EVAL_MODELS to calibrate voice memory"))
-    func calibrate() async throws {
-        try await EvalSupport.offMain { try await Self.run() }
-    }
-
-    static func run() async throws {
-        let cache = env["EARL_EVAL_VOICES_CACHE"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-        let root = cache ?? FileManager.default.temporaryDirectory.appendingPathComponent("earl-voices-\(UUID().uuidString)")
-        defer { if cache == nil { try? FileManager.default.removeItem(at: root) } }
-        let started = Date()
-        var diarizeSeconds = 0.0, meetings = 0
-        var found: [Found] = []
-        for seed in seeds {
-            for kind in Kind.allCases {
-                let r = try await voices(kind, seed: seed, in: root)
-                found += r.found
-                diarizeSeconds += r.seconds
-                meetings += r.seconds > 0 ? 1 : 0
-            }
-        }
-        print("[voices] \(meetings) meetings diarized in \(fmt(diarizeSeconds)) s; \(fmt(Date().timeIntervalSince(started))) s in total")
-        analyse(found)
-    }
-
     // MARK: - Meetings
 
-    static func voices(_ kind: Kind, seed: UInt64, in root: URL) async throws -> (found: [Found], seconds: Double) {
-        let name = "\(kind.rawValue)-seed\(seed)-\(EvalSupport.fmt(minutes))min"
+    static func voices(_ kind: Kind, seed: UInt64, minutes: Double, diarizer: PyannoteSeparator, in root: URL) async throws -> (found: [Found], seconds: Double) {
+        let name = "\(kind.rawValue)-seed\(seed)-\(VoiceMemory.fmt1(minutes))min"
         let folder = root.appendingPathComponent(name, isDirectory: true)
         let json = folder.appendingPathComponent("voices.json")
         if let data = try? Data(contentsOf: json), let cached = try? JSONDecoder().decode([Found].self, from: data) {
@@ -104,7 +64,6 @@ struct VoiceMemoryEvalTests {
         let offset: UInt64 = [.enroll: 0, .later: 100, .shifted: 200, .strangers: 300][kind]!
         let meeting = try SyntheticMeeting.make(preset: .realistic, seed: seed + offset, minutes: minutes,
                                                 remote: remote(kind, seed: seed), in: folder)
-        let diarizer = try await EvalSupport.diarizer()
         let t0 = Date()
         let d = try await diarizer.run(audio: meeting.system)
         let seconds = Date().timeIntervalSince(t0)
@@ -125,7 +84,7 @@ struct VoiceMemoryEvalTests {
         }
         try JSONEncoder().encode(out).write(to: json)
         for f in ["system-16k.wav", "mic-16k.wav", "mix.wav"] { try? FileManager.default.removeItem(at: folder.appendingPathComponent(f)) }
-        print("[voices] \(name): \(out.count) voices in \(fmt(seconds)) s: "
+        print("[lab] \(name): \(out.count) voices in \(fmt(seconds)) s: "
               + out.map { "\($0.id)=\($0.person ?? "?") \(Int($0.seconds)) s" }.joined(separator: ", "))
         return (out, seconds)
     }
@@ -136,7 +95,8 @@ struct VoiceMemoryEvalTests {
         found.map { Speaker(id: $0.id, track: "Them", embedding: $0.embedding, seconds: $0.seconds) }
     }
 
-    static func analyse(_ found: [Found]) {
+    static func analyse(_ found: [Found], strict: Float, invited: Float) -> [Scorecard.Row] {
+        var rows: [Scorecard.Row] = []
         let enroll = found.filter { $0.kind == .enroll && $0.person != nil && $0.seconds >= VoiceLibrary.minLearnSeconds }
         let tests = found.filter { $0.kind != .enroll }
         let known = Set(enroll.compactMap(\.person))
@@ -161,10 +121,10 @@ struct VoiceMemoryEvalTests {
                 }
             }
         }
-        print("[voices] single prints, test voices ≥ \(Int(VoiceLibrary.minMatchSeconds)) s:")
-        for (k, xs) in genuine.sorted(by: { $0.key.rawValue < $1.key.rawValue }) { print("[voices]   same person, \(k.rawValue): \(stats(xs))") }
-        for (k, xs) in impostor.sorted(by: { $0.key < $1.key }) { print("[voices]   different, \(k): \(stats(xs))") }
-        print("[voices]   voices under \(Int(VoiceLibrary.minMatchSeconds)) s: same \(stats(short.genuine)), different \(stats(short.impostor))")
+        print("[lab] single prints, test voices ≥ \(Int(VoiceLibrary.minMatchSeconds)) s:")
+        for (k, xs) in genuine.sorted(by: { $0.key.rawValue < $1.key.rawValue }) { print("[lab]   same person, \(k.rawValue): \(stats(xs))") }
+        for (k, xs) in impostor.sorted(by: { $0.key < $1.key }) { print("[lab]   different, \(k): \(stats(xs))") }
+        print("[lab]   voices under \(Int(VoiceLibrary.minMatchSeconds)) s: same \(stats(short.genuine)), different \(stats(short.impostor))")
 
         // 2. Libraries as Earl would hold them, max over samples vs centroid.
         let bySeed = Dictionary(grouping: enroll, by: \.meeting)
@@ -184,19 +144,19 @@ struct VoiceMemoryEvalTests {
                     }
                 }
             }
-            print("[voices] \(bySeed.count)-sample library, \(scoring): same \(stats(g)), different \(stats(i))")
+            print("[lab] \(bySeed.count)-sample library, \(scoring): same \(stats(g)), different \(stats(i))")
         }
 
         // 3. Threshold sweep, as Earl assigns (greedy, one to one), with no attendees.
-        print("[voices] sweep, no attendees (true = right name / voices of known people; false = wrong names / voices named):")
+        print("[lab] sweep, no attendees (true = right name / voices of known people; false = wrong names / voices named):")
         for th in stride(from: Float(0.5), through: 0.9, by: 0.05) {
             let r = simulate(libraries, testMeetings, strict: th, invited: th, attendees: { _ in [] })
-            print("[voices]   \(String(format: "%.2f", th)): \(r.line)")
+            print("[lab]   \(String(format: "%.2f", th)): \(r.line)")
         }
 
         // 4. The chosen thresholds, with attendee lists.
-        let chosen = (VoiceLibrary.strictThreshold, VoiceLibrary.attendeeThreshold)
-        print("[voices] chosen: strict \(chosen.0), attendee \(chosen.1)")
+        let chosen = (strict, invited)
+        print("[lab] chosen: strict \(chosen.0), attendee \(chosen.1)")
         let cases: [(String, ([Found]) -> [Attendee])] = [
             ("no attendees", { _ in [] }),
             ("attendees = the people there", { fs in Set(fs.compactMap(\.person)).map { Attendee(name: $0, email: nil, isMe: false) } }),
@@ -205,10 +165,14 @@ struct VoiceMemoryEvalTests {
         ]
         for (label, attendees) in cases {
             let r = simulate(libraries, testMeetings, strict: chosen.0, invited: chosen.1, attendees: attendees)
-            print("[voices]   \(label): \(r.line)")
-            for (k, line) in r.byKind.sorted(by: { $0.key < $1.key }) { print("[voices]     \(k): \(line)") }
-            if label == "no attendees" { #expect(r.wrong == 0) }
+            print("[lab]   \(label): \(r.line)")
+            for (k, line) in r.byKind.sorted(by: { $0.key < $1.key }) { print("[lab]     \(k): \(line)") }
+            rows.append(Scorecard.Row(meeting: label, engine: "pyannote", wallSeconds: 0, cpuSeconds: 0, peakMB: 0,
+                                      extra: ["true %": 100 * Double(r.right) / Double(max(1, r.eligible)),
+                                              "false %": 100 * Double(r.wrong) / Double(max(1, r.named)),
+                                              "wrong names": Double(r.wrong), "strangers named": Double(r.strangersNamed)]))
         }
+        return rows
     }
 
     static func library(_ prints: [Found]) -> VoiceLibrary {
@@ -226,8 +190,8 @@ struct VoiceMemoryEvalTests {
         var right = 0, eligible = 0, wrong = 0, named = 0, strangersNamed = 0, strangers = 0
         var byKind: [String: String] = [:]
         var line: String {
-            "true \(EvalSupport.pct(right, eligible)) (\(right)/\(eligible)), "
-                + "false \(EvalSupport.pct(wrong, named)) (\(wrong)/\(named)), strangers named \(strangersNamed)/\(strangers)"
+            "true \(NotesScoring.pct(right, eligible)) (\(right)/\(eligible)), "
+                + "false \(NotesScoring.pct(wrong, named)) (\(wrong)/\(named)), strangers named \(strangersNamed)/\(strangers)"
         }
     }
 
@@ -273,10 +237,10 @@ struct VoiceMemoryEvalTests {
         return "n \(s.count), min \(q(0)) p5 \(q(0.05)) median \(q(0.5)) p95 \(q(0.95)) max \(q(1))"
     }
 
-    static func fmt(_ x: Double) -> String { EvalSupport.fmt(x) }
+    static func fmt(_ x: Double) -> String { VoiceMemory.fmt1(x) }
 }
 
-extension VoiceMemoryEvalTests.Outcome {
+extension VoiceMemory.Outcome {
     mutating func add(_ o: Self) {
         right += o.right; eligible += o.eligible; wrong += o.wrong; named += o.named
         strangersNamed += o.strangersNamed; strangers += o.strangers

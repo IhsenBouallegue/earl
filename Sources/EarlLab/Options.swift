@@ -6,7 +6,7 @@ import Foundation
 ///            [--presets a,b] [--seeds 1,2] [--minutes M] [--models DIR] [--whisper-cli PATH]
 ///            [--meetings <folder>[:<folder>…]]
 struct LabOptions: Equatable {
-    enum Step: String, CaseIterable { case asr, speakers, echo }
+    enum Step: String, CaseIterable { case asr, speakers, echo, notes, names, voices, liveSpeakers = "live-speakers" }
 
     var step: Step
     var engines: [EngineChoice]
@@ -14,8 +14,10 @@ struct LabOptions: Equatable {
     var params: [String: String] = [:]
     /// Empty: the step's own presets.
     var presets: [String] = []
-    var seeds: [UInt64] = [1]
-    var minutes = 5.0
+    /// Empty: the step's own seeds.
+    var seeds: [UInt64] = []
+    /// nil: the step's own length.
+    var minutes: Double?
     /// Earl's models folder (read only): Whisper files, speakers/, parakeet/.
     var models = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Earl/models")
     var whisperCLI = "/opt/homebrew/bin/whisper-cli"
@@ -23,9 +25,11 @@ struct LabOptions: Equatable {
     var meetings: [String] = []
 
     static let usage = """
-    usage: lab.sh <step> <engine>[:<variant>][,…] [--set synthetic|golden] [--param key=value …]
+    usage: lab.sh <step> <engine>[:<variant>][,…] [--set synthetic|golden|series] [--param key=value …]
                   [--presets a,b] [--seeds 1,2] [--minutes M] [--models DIR] [--whisper-cli PATH] [--meetings a:b]
       steps and engines: asr whisper[:<model file>] parakeet ultra · speakers pyannote · echo echo
+                         notes lmstudio:<model> ollama:<model> custom:<model> (--set series: earlier notes in the prompt)
+                         names lmstudio:<model> ollama:<model> · voices pyannote · live-speakers sortformer
     """
 
     static func parse(_ args: [String]) throws -> LabOptions {
@@ -70,9 +74,9 @@ struct LabOptions: Equatable {
             }
             i += 1
         }
-        guard ["synthetic", "golden"].contains(o.set) else {
-            throw LabError.usage("Sets: synthetic, golden (series comes with the notes step).")
-        }
+        guard ["synthetic", "golden", "series"].contains(o.set) else { throw LabError.usage("Sets: synthetic, golden, series.") }
+        if o.set == "series", step != .notes { throw LabError.usage("The series set is for the notes step.") }
+        if o.set == "golden", step != .asr { throw LabError.usage("The golden set is for asr; \(step.rawValue) needs answer keys.") }
         let unknown = Set(o.params.keys).subtracting(step.params)
         guard unknown.isEmpty else {
             throw LabError.usage("\(step.rawValue) doesn't know \(unknown.sorted().joined(separator: ", ")); "
@@ -86,8 +90,11 @@ extension LabOptions.Step {
     var engines: [String] {
         switch self {
         case .asr: ["whisper", "parakeet", "ultra"]
-        case .speakers: ["pyannote"]
+        case .speakers, .voices: ["pyannote"]
         case .echo: ["echo"]
+        case .notes: ["lmstudio", "ollama", "custom"]
+        case .names: ["lmstudio", "ollama"]
+        case .liveSpeakers: ["sortformer"]
         }
     }
 
@@ -99,6 +106,26 @@ extension LabOptions.Step {
         case .asr: ["clean", "realistic", "german", "mixed"]
         case .speakers: ["clean"]
         case .echo: ["speakers", "realistic"]
+        case .notes: ["realistic", "german", "requests", "requests-de"]
+        case .names, .voices: ["realistic"]
+        case .liveSpeakers: ["clean", "realistic", "hard"]
+        }
+    }
+
+    var defaultSeeds: [UInt64] {
+        switch self {
+        case .names, .voices: [1, 2, 3]
+        case .liveSpeakers: [1, 2]
+        default: [1]
+        }
+    }
+
+    /// Minutes of synthetic meeting (the notes step: of script).
+    var defaultMinutes: Double {
+        switch self {
+        case .notes: 6
+        case .voices: 4
+        default: 5
         }
     }
 
@@ -107,6 +134,10 @@ extension LabOptions.Step {
         case .asr: Set(["mic-gate"]).union(PyannoteParams.keys)
         case .speakers: PyannoteParams.keys.union(["whisper-model"])
         case .echo: []
+        case .notes: ["prompt", "reasoning", "url", "context", "series-context"]
+        case .names: ["reasoning", "url"]
+        case .voices: ["strict", "attendee"]
+        case .liveSpeakers: ["palettized"]
         }
     }
 }

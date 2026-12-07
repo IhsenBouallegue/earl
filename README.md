@@ -137,6 +137,7 @@ Remembered voices are stored in `~/Library/Application Support/Earl/voices.json`
 tools/make-test-meeting.sh hard /tmp/call --seed 1   # synthetic meeting with a known answer
 tools/lab.sh asr whisper,ultra  # the bench: engines side by side on the same meetings (slow)
 tools/lab.sh speakers pyannote  # speaker separation; also: echo echo
+tools/lab.sh notes lmstudio:<model>   # notes; also: names, voices pyannote, live-speakers sortformer
 ```
 
 - `CLAUDE.md` has the rules for examples and what goes in the public repo.

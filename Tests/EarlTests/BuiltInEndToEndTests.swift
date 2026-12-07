@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import Testing
+@testable import EarlTestKit
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
@@ -44,11 +45,11 @@ struct BuiltInEndToEndTests {
         s.reasoning = Prefs.notesThinking(s.model)
         s.builtInServer = server
         s.vocabulary = []
-        let c = NotesEvalTests.makeCase(preset: "realistic", seed: 1, minutes: 2)
+        let transcript = Self.realisticTranscript(minutes: 2)
         let started = Date()
         var pid: pid_t?
         var running: String?
-        let result = try await s.summarize(c.meeting.transcriptText, context: SummaryContext(c.meeting.info, userName: Prefs.userName)) { _ in
+        let result = try await s.summarize(transcript, context: nil) { _ in
             // While it writes: the process the PID file names, and where it runs from.
             if pid == nil, let text = try? String(contentsOf: pidFile, encoding: .utf8),
                let r = BuiltInServer.parseRecord(text) {
@@ -72,5 +73,22 @@ struct BuiltInEndToEndTests {
         #expect(kill(p, 0) != 0)
         #expect(!FileManager.default.fileExists(atPath: pidFile.path))
         print("[builtin] stopped: \(kill(p, 0) != 0)")
+    }
+}
+
+extension BuiltInEndToEndTests {
+    /// Two minutes of a realistic synthetic script as transcript text (the
+    /// notes bench's realistic case, seed 1, without its scoring).
+    static func realisticTranscript(minutes: Double) -> String {
+        let config = SyntheticMeeting.Config(.realistic)
+        let names = config.remote.map(\.name) + [config.me.name]
+        var h: UInt64 = 1
+        for b in "realistic".utf8 { h = (h &* 31) &+ UInt64(b) }
+        var rng = SeededRNG(seed: h)
+        var t = 2.0
+        return SyntheticScript.build(pool: config.pool, names: names, seconds: minutes * 60, rng: &rng).map { line in
+            defer { t += Double(line.text.split(separator: " ").count) / 3.2 + 0.6 }
+            return "[\(Meeting.timestamp(t))] \(names[line.speaker]): \(line.text)"
+        }.joined(separator: "\n")
     }
 }

@@ -197,7 +197,7 @@ run side by side, 136 s in total.
 
 Voice prints only (diarization, no Whisper, no LLM): 12 `realistic` meetings
 of 4 min (3 seeds × enroll / later / shifted / strangers), 43 s of
-diarization, about 4 min in total with `say`. `VoiceMemoryEvalTests`.
+diarization, about 4 min in total with `say`. `tools/lab.sh voices pyannote`.
 
 Cosine to a stored print, voices of 10 s and more:
 
@@ -236,6 +236,7 @@ Right face while exactly one remote person talks:
 - Processing takes about 0.1 s per second of audio.
 - Rolling voice prints were rejected (26–53 % right).
 - Sortformer tracks at most 4 voices.
+- Measured with `tools/lab.sh live-speakers sortformer` (presets clean, realistic, hard; seeds 1–2).
 
 ## Echo cleanup (R2-4), `speakers` preset, 3 seeds, 726 own words
 
@@ -280,14 +281,14 @@ prompt, thinking off:
 **LM Studio loading:** models loaded on demand get an 8k context. That caused
 an empty summary, and it's why Earl now loads the model itself.
 
-**Name guessing** (R2-3):
+**Name guessing** (R2-3, `tools/lab.sh names lmstudio:<model>`, add `--param reasoning=on` for thinking):
 - With attendees, 100 % precision and 83 % coverage (thinking on).
 - With thinking off, it takes 16 s instead of 3–5 min, with no wrong names but
   1–2 of 4 voices named.
 - A guess is only kept when the name is said right next to that speaker's
   turn. Without that check, 2 of 12 guesses were wrong.
 
-**Notes that remember** (S-1, `SeriesNotesEvalTests`): 3 hand-written
+**Notes that remember** (S-1, `tools/lab.sh notes <engine> --set series`): 3 hand-written
 series meetings (an English daily, a weekly, a German daily). The earlier
 meetings name items that today's transcript never mentions. gemma-4-e4b, thinking off,
 about 20–25 s per meeting:
@@ -303,7 +304,7 @@ about 20–25 s per meeting:
 For Macs with no LM Studio or Ollama models: one GGUF per memory tier, run by
 the bundled llama-server (b11613, `-c 32768 -ngl 999 -fa on --jinja -np 1`),
 thinking off (`reasoning_effort: "none"`, checked per model: no reasoning in
-the answer). `NotesEvalTests`, new prompt, presets realistic + german, seeds
+the answer). `tools/lab.sh notes`, new prompt, presets realistic + german, seeds
 1–6 (6-minute meetings, 12 per model; the 27B seeds 1–3). Q4_K_M from
 lmstudio-community; Apache-2.0 throughout.
 
@@ -340,7 +341,7 @@ A mixture of experts: 35B parameters, about 3B used per token, plus a ~20B
 n-gram table. Q4_K_M from lmstudio-community, 36.1 GB, of which the table is
 14.1 GB. llama-server b12977 (older builds refuse its tokenizer, `qwen4`),
 same flags as D-3, thinking off (`reasoning_effort: "none"`: 0 characters of
-reasoning in every answer). `NotesEvalTests`, new prompt, seeds 1–6 of the
+reasoning in every answer). `tools/lab.sh notes`, new prompt, seeds 1–6 of the
 realistic, german, requests and requests-de presets (24 meetings), M3 Max.
 
 | Model | Owners right | Recall | Right language | s/meeting (realistic + german) |

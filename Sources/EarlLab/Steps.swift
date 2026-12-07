@@ -41,12 +41,15 @@ enum PyannoteParams {
 /// paths given on the command line, never from Earl's settings.
 enum Steps {
     static func run(_ o: LabOptions) async throws -> Scorecard {
-        let meetings = try Sets.meetings(o)
         let rows: [Scorecard.Row]
         switch o.step {
-        case .asr: rows = try await asr(o, meetings)
-        case .speakers: rows = try await speakers(o, meetings)
-        case .echo: rows = try await echo(o, meetings)
+        case .asr: rows = try await asr(o, try Sets.meetings(o))
+        case .speakers: rows = try await speakers(o, try Sets.meetings(o))
+        case .echo: rows = try await echo(o, try Sets.meetings(o))
+        case .notes: rows = o.set == "series" ? try await series(o) : try await notes(o)
+        case .names: rows = try await names(o)
+        case .voices: rows = try await voices(o)
+        case .liveSpeakers: rows = try await liveSpeakers(o, try Sets.meetings(o))
         }
         return Scorecard(step: o.step.rawValue, engine: o.engines.map(\.label).joined(separator: ","), set: o.set, rows: rows)
     }

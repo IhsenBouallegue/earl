@@ -70,7 +70,7 @@ extension Prefs {
     /// Models allowed to think before writing notes. Off by default: on a
     /// 30-minute synthetic meeting, Bonsai 27B took 292 s thinking and 83 s
     /// not, with the same owners; Qwen 3.8 27B took 112 s without thinking
-    /// and 9 minutes with it on a real meeting (NotesEvalTests).
+    /// and 9 minutes with it on a real meeting (`tools/lab.sh notes`).
     static func notesThinking(_ model: String) -> Bool {
         // D-3: the built-in note writers never think (`reasoning_effort: "none"`); that's how they were chosen.
         if BuiltInModel.known.contains(where: { $0.id == model }) { return false }

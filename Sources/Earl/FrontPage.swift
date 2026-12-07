@@ -16,7 +16,7 @@ struct FrontPageNotes: Equatable {
         var bullets: [String]
     }
 
-    enum Kind { case summary, decisions, actions, open, other, since, points, answered } // S-1: since; K-1: points, answered
+    typealias Kind = NotesSections.Kind // S-1: since; K-1: points, answered
 
     var summary: [String] = []
     /// S-1: what moved since the last meeting of the series.
@@ -38,28 +38,8 @@ struct FrontPageNotes: Equatable {
     }
 
     /// Headings are asked for in English, but older notes and some models
-    /// write them in the meeting's language.
-    static func kind(of heading: String) -> Kind {
-        let h = heading.lowercased()
-        func has(_ words: [String]) -> Bool { words.contains { h.contains($0) } }
-        // S-1: first, so "Since last time: open items" isn't taken for open questions.
-        if has(["since last time", "since the last", "seit dem letzten", "seit letztem"]) { return .since }
-        if has(["round the table", "runde"]) { return .summary }
-        // K-1: before "question" (open) and "for you" (actions).
-        if has(["questions asked", "q&a", "q & a", "asked and answered", "fragen und antworten", "gestellte fragen"]) {
-            return .answered
-        }
-        if has(["announce", "key point", "worth remembering", "takeaway", "ankündigung", "mitteilung", "kernpunkt",
-                "kernaussage", "wichtigste punkte"]) {
-            return .points
-        }
-        if has(["for you", "für dich", "für sie"]) { return .actions }
-        if has(["action", "to-do", "todo", "aufgabe", "next step", "nächste schritte"]) { return .actions }
-        if has(["decision", "decided", "entscheid", "beschlo", "beschluss"]) { return .decisions }
-        if has(["open", "offen", "question", "frage"]) { return .open }
-        if has(["summary", "zusammenfassung", "overview", "überblick"]) { return .summary }
-        return .other
-    }
+    /// write them in the meeting's language (E-1: the rules live in NotesSections).
+    static func kind(of heading: String) -> Kind { NotesSections.kind(of: heading) }
 
     static func parse(_ markdown: String, meetingID: String) -> FrontPageNotes {
         var notes = FrontPageNotes()
@@ -99,16 +79,7 @@ struct FrontPageNotes: Equatable {
     }
 
     /// "- text", "* text", "• text", "1. text" → "text"; other lines as they are.
-    static func bulletText(_ line: String) -> String {
-        var s = Substring(line)
-        if let first = s.first, "-*•+".contains(first), s.dropFirst().first == " " {
-            s = s.dropFirst(2)
-        } else if let dot = s.firstIndex(of: "."), dot > s.startIndex, s[..<dot].allSatisfy(\.isNumber),
-                  s[s.index(after: dot)...].first == " " {
-            s = s[s.index(after: dot)...]
-        }
-        return s.trimmingCharacters(in: .whitespaces)
-    }
+    static func bulletText(_ line: String) -> String { NotesSections.bulletText(line) }
 
     /// Earl's briefing: the first summary bullets as one short paragraph, two
     /// or three sentences. `count` says how many bullets it used.

@@ -1,4 +1,5 @@
 import EarlCore
+import EarlLLM
 import Foundation
 
 // S-1: notes that remember. What the notes model is told about earlier
@@ -7,7 +8,7 @@ import Foundation
 // stays short, and labelled as context so it isn't mistaken for today.
 
 enum SeriesContext {
-    static let heading = "Earlier in this series (for context only; the transcript is what happened today):"
+    static let heading = NotesPrompt.seriesHeading
     static let maxChars = 2000
     static let maxTodos = 12
     /// To-dos come from this many earlier meetings.

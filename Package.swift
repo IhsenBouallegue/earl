@@ -32,7 +32,7 @@ let package = Package(
         .target(name: "EarlTestKit", dependencies: ["EarlCore", "EarlAudio", "EarlStages"], path: "Sources/EarlTestKit"),
         // E-1: the bench (tools/lab.sh): engines side by side on the same meetings.
         .executableTarget(name: "earl-lab", dependencies: ["EarlTestKit", "EarlCore", "EarlAudio", "EarlStages", "EarlWhisper",
-                                                           "EarlFluid", .product(name: "FluidAudio", package: "FluidAudio")],
+                                                           "EarlFluid", "EarlLLM", .product(name: "FluidAudio", package: "FluidAudio")],
                           path: "Sources/EarlLab"),
         .testTarget(name: "EarlLabTests", dependencies: ["earl-lab"], path: "Tests/EarlLabTests"),
         .testTarget(name: "EarlStagesTests", dependencies: ["EarlStages"], path: "Tests/EarlStagesTests"),

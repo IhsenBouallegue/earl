@@ -4,8 +4,11 @@ import Foundation
 // MARK: - Prompt
 
 /// Everything the notes model is told, in one place so it can be measured
-/// (see NotesEvalTests).
+/// (see `tools/lab.sh notes`).
 package struct NotesPrompt {
+    /// S-1: the line above earlier meetings' notes in the prompt.
+    package static let seriesHeading = "Earlier in this series (for context only; the transcript is what happened today):"
+
     package var system: String = Self.standardSystem
     /// Say whose view the transcript is from, and that the person who agreed
     /// to a task owns it, not the one who asked. Small models get this backwards.
@@ -108,7 +111,7 @@ extension NotesPrompt {
     /// Small models copy context into the notes.
     package static let noCopyRule = "Never copy earlier items into today's notes unless they were discussed again today."
 
-    /// Without it, gemma-4-e4b left the section out 2 of 3 times (SeriesNotesEvalTests).
+    /// Without it, gemma-4-e4b left the section out 2 of 3 times (`tools/lab.sh notes … --set series`).
     /// qwen3.8-27b on a real weekly marked a to-do done "implicitly, as nobody
     /// raised it as a blocker" and explained itself in brackets: done must be
     /// said, never inferred, and items nobody mentioned stay out.

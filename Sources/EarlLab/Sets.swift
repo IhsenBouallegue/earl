@@ -7,8 +7,8 @@ import Foundation
 struct LabMeeting {
     var name: String
     var folder: URL
-    var truth: SyntheticTruth?
-    var info: MeetingInfo?
+    var truth: SyntheticTruth? = nil
+    var info: MeetingInfo? = nil
 
     var system: URL { folder.appendingPathComponent("system-16k.wav") }
     var mic: URL { folder.appendingPathComponent("mic-16k.wav") }
@@ -24,7 +24,8 @@ enum Sets {
     static func meetings(_ o: LabOptions) throws -> [LabMeeting] {
         switch o.set {
         case "golden": try golden(o.meetings)
-        default: try synthetic(presets: o.presets.isEmpty ? o.step.defaultPresets : o.presets, seeds: o.seeds, minutes: o.minutes)
+        default: try synthetic(presets: o.presets.isEmpty ? o.step.defaultPresets : o.presets,
+                               seeds: o.seeds.isEmpty ? o.step.defaultSeeds : o.seeds, minutes: o.minutes ?? o.step.defaultMinutes)
         }
     }
 

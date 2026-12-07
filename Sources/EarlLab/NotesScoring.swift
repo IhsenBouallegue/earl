@@ -1,40 +1,14 @@
+import EarlCore
+import EarlLLM
+import EarlTestKit
 import Foundation
-import Testing
-@testable import Earl
-@testable import EarlCore
-@testable import EarlTestKit
-@testable import EarlAudio
-@testable import EarlStages
-@testable import EarlWhisper
-@testable import EarlFluid
-@testable import EarlLLM
 
-/// R2-7 evaluation: meeting notes from T-1 synthetic scripts, through the real
-/// summarizer on the local LLM. The scripts hand out action items with known
-/// owners ("Tom, can you write the release notes?" "Sure, I'll do that."), so
-/// the notes can be scored for recall (expected action items found), owner
-/// accuracy (found items with the right owner) and language.
-///
-///     EARL_EVAL_NOTES=1 EARL_EVAL_LLM_MODEL=google/gemma-4-e4b ./test.sh --filter NotesEvalTests
-///
-/// Optional: `EARL_EVAL_NOTES_PROMPTS` (default "old,new"),
-/// `EARL_EVAL_NOTES_PRESETS` (default "realistic,german"),
-/// `EARL_EVAL_NOTES_SEEDS` (default 1,2,3), `EARL_EVAL_NOTES_MINUTES` (default 6),
-/// `EARL_EVAL_NOTES_REASONING=off` (thinking off), `EARL_EVAL_NOTES_DUMP`
-/// (a folder for the transcripts and answers), `EARL_EVAL_NOTES_REUSE` (score the
-/// answers saved there instead of asking again), `EARL_EVAL_LLM_URL`
-/// (http://localhost:11434/v1 evaluates Ollama, with its derived model),
-/// `EARL_EVAL_LLM_CONTEXT` (the context of a llama-server started by hand with
-/// `-c`, so the meeting isn't split as if the server had 4k).
-/// The transcripts are the script lines as spoken, so this measures the
-/// notes model alone, not Whisper or the speaker separation.
-@Suite(.serialized)
-struct NotesEvalTests {
-    static let env = ProcessInfo.processInfo.environment
-    static let enabled = env["EARL_EVAL_NOTES"] != nil
-    static func list(_ key: String, _ fallback: String) -> [String] {
-        (env[key] ?? fallback).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-    }
+/// R2-7, moved from NotesEvalTests (E-1): meeting notes from T-1 synthetic
+/// scripts, scored for recall (expected action items found), owner accuracy
+/// and language. The transcripts are the script lines as spoken, so this
+/// measures the notes model alone, not Whisper or the speaker separation.
+enum NotesScoring {
+    static func pct(_ a: Int, _ b: Int) -> String { String(format: "%.1f %%", 100 * Double(a) / Double(max(1, b))) }
 
     /// The notes prompt before R2-7, for comparison.
     static let oldSystem = """
@@ -209,7 +183,7 @@ struct NotesEvalTests {
                 byDirection[d].map { "\(d.rawValue) \($0.right)/\($0.found) of \($0.expected)" }
             }.joined(separator: "; ")
             let speed = tokensPerSecond.isEmpty ? "–" : String(format: "%.0f", tokensPerSecond.reduce(0, +) / Double(tokensPerSecond.count))
-            return "owner \(EvalSupport.pct(rightOwner, found)), recall \(EvalSupport.pct(found, expected)), "
+            return "owner \(pct(rightOwner, found)), recall \(pct(found, expected)), "
                 + "extra \(extra), language \(languageRight)/\(runs), \(String(format: "%.0f", seconds / Double(max(1, runs)))) s per run, "
                 + "\(speed) tok/s, thinking \(thinkingChars / max(1, runs)) chars per run · \(dirs)"
         }
@@ -262,71 +236,6 @@ struct NotesEvalTests {
         let de: Set<String> = ["der", "die", "das", "und", "ist", "wir", "mit", "für", "nicht", "bis", "wird", "zu", "den", "ein", "eine", "werden", "soll"]
         let en: Set<String> = ["the", "and", "is", "we", "with", "for", "not", "by", "will", "to", "of", "a", "be", "should", "was"]
         return words.filter(de.contains).count > words.filter(en.contains).count ? "de" : "en"
-    }
-
-    // MARK: Run
-
-    @Test(.enabled(if: enabled, "Set EARL_EVAL_NOTES to evaluate the notes"))
-    func notes() async throws {
-        try await EvalSupport.offMain { try await Self.run() }
-    }
-
-    static func run() async throws {
-        var summarizer = Summarizer()
-        summarizer.baseURL = env["EARL_EVAL_LLM_URL"] ?? Prefs.defaultLLMURL
-        summarizer.model = env["EARL_EVAL_LLM_MODEL"] ?? Prefs.defaultLLMModel
-        if summarizer.baseURL.contains(":11434") { summarizer.backend = .ollama(model: summarizer.model) } // D-3
-        if let context = env["EARL_EVAL_LLM_CONTEXT"].flatMap(Int.init) { // D-3: llama-server started by hand
-            summarizer.backend = .custom(url: summarizer.baseURL)
-            summarizer.fixedContext = context
-        }
-        summarizer.vocabulary = []
-        summarizer.reasoning = env["EARL_EVAL_NOTES_REASONING"] != "off"
-        let minutes = Double(env["EARL_EVAL_NOTES_MINUTES"] ?? "") ?? 6
-        let seeds = list("EARL_EVAL_NOTES_SEEDS", "1,2,3").compactMap { UInt64($0) }
-        let presets = list("EARL_EVAL_NOTES_PRESETS", "realistic,german,requests,requests-de")
-        let tag = "\(summarizer.model) reasoning \(summarizer.reasoning ? "default" : "off")"
-
-        var totals: [String: Score] = [:]
-        for preset in presets {
-            for seed in seeds {
-                let c = makeCase(preset: preset, seed: seed, minutes: minutes)
-                let counts = Direction.allCases.map { d in "\(c.expected.filter { $0.direction == d }.count) \(d.rawValue)" }
-                print("[notes] \(preset) seed \(seed): \(c.meeting.turns.count) turns, \(c.meeting.transcriptText.count) chars, "
-                      + "\(c.expected.count) action items (\(counts.joined(separator: ", ")))")
-                for name in list("EARL_EVAL_NOTES_PROMPTS", "old,new") {
-                    var s = summarizer
-                    s.prompt = prompt(name)
-                    s.prompt.language = name == "old" ? nil : NotesLanguage.resolve(setting: "auto", detected: c.meeting.info.language)
-                    let dump = env["EARL_EVAL_NOTES_DUMP"]
-                    let base = dump.map { "\($0)/\(summarizer.model.replacingOccurrences(of: "/", with: "_"))-\(summarizer.reasoning ? "r" : "nr")-\(preset)-\(seed)-\(name)" }
-                    var score: Score, log: [String]
-                    if env["EARL_EVAL_NOTES_REUSE"] != nil, let base, let saved = try? String(contentsOfFile: base + ".md", encoding: .utf8) {
-                        // Re-score a saved answer, e.g. after changing the scoring.
-                        (score, log) = Self.score(Summarizer.parse(Summarizer.visible(saved).text).markdown, c)
-                    } else {
-                        let started = Date()
-                        var thinking = 0
-                        let result = try await s.summarize(c.meeting.transcriptText, context: SummaryContext(c.meeting.info, userName: Prefs.userName)) { event in
-                            if case .progress(_, let chars, _, _) = event { thinking = chars }
-                        }
-                        (score, log) = Self.score(result.markdown, c)
-                        score.seconds = Date().timeIntervalSince(started)
-                        score.thinkingChars = thinking
-                        if let tps = result.tokensPerSecond { score.tokensPerSecond = [tps] }
-                        if let dump, let base {
-                            try? c.meeting.transcriptText.write(toFile: "\(dump)/transcript-\(preset)-\(seed).txt", atomically: true, encoding: .utf8)
-                            try? ("TITLE: \(result.title ?? "")\n\n" + result.markdown).write(toFile: base + ".md", atomically: true, encoding: .utf8)
-                        }
-                    }
-                    totals["\(preset), \(name) prompt", default: Score()].add(score)
-                    totals["all, \(name) prompt", default: Score()].add(score)
-                    print("[notes] \(tag) · \(preset) seed \(seed) · \(name) prompt: \(score.line)")
-                    for l in log { print("[notes]   \(l)") }
-                }
-            }
-        }
-        for (key, s) in totals.sorted(by: { $0.key < $1.key }) { print("[notes] TOTAL \(tag) · \(key): \(s.line)") }
     }
 }
 
@@ -389,46 +298,5 @@ enum Requests {
         default:
             return nil
         }
-    }
-}
-
-/// Offline checks of the scoring itself.
-struct NotesScoringTests {
-    @Test func scriptsHandOutActionItemsBothWays() {
-        var directions = Set<NotesEvalTests.Direction>()
-        for preset in ["realistic", "german"] {
-            for seed: UInt64 in [1, 2, 3] {
-                let c = NotesEvalTests.makeCase(preset: preset, seed: seed, minutes: 6)
-                #expect(c.expected.count >= 3)
-                for e in c.expected { directions.insert(e.direction) }
-            }
-        }
-        #expect(directions.contains(.meAsksThem))
-        #expect(directions.contains(.themAsksMe))
-    }
-
-    @Test func scoresOwnersAndRecall() {
-        let c = NotesEvalTests.makeCase(preset: "german", seed: 1, minutes: 6)
-        let first = c.expected[0]
-        let right = c.names[first.owner]
-        let wrong = c.names[(first.owner + 1) % c.names.count]
-        let notes = """
-            ## Summary
-            - Wir haben über vieles gesprochen und die Entscheidung ist klar.
-
-            ## Action items
-            - [ ] \(right): \(first.task)
-            - [ ] **\(wrong)**: something nobody asked for
-            """
-        let (s, _) = NotesEvalTests.score(notes, c)
-        #expect(s.found == 1)
-        #expect(s.rightOwner == 1)
-        #expect(s.extra == 1)
-        #expect(s.languageRight == 1)
-
-        let swapped = notes.replacingOccurrences(of: "- [ ] \(right):", with: "- [ ] \(wrong):")
-        #expect(NotesEvalTests.score(swapped, c).0.rightOwner == 0)
-        #expect(NotesEvalTests.people(in: "Ich (Jan)", c) == [c.me])
-        #expect(NotesEvalTests.people(in: "Speaker 2", c) == [1])
     }
 }

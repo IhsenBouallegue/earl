@@ -87,13 +87,5 @@ struct SinceLastTime: View {
 
     /// The notes say this one is done ("Done: sent the patch list", "Patch
     /// list sent (erledigt)"), and not "not done yet".
-    static func isDone(_ text: String) -> Bool {
-        let words = text.lowercased().split { !$0.isLetter && $0 != "-" }.map(String.init)
-        let doneWords: Set<String> = ["done", "erledigt", "completed", "abgeschlossen"]
-        // "not done", "not yet done", "noch nicht erledigt"
-        let negations: Set<String> = ["not", "nicht", "yet", "never", "nie"]
-        return words.indices.contains { i in
-            doneWords.contains(words[i]) && (i == 0 || !negations.contains(words[i - 1]))
-        }
-    }
+    static func isDone(_ text: String) -> Bool { NotesSections.isDone(text) }
 }

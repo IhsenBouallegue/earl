@@ -79,7 +79,7 @@ package enum SpeakerEdit {
     /// Transcribe Again on the same audio gives near-identical voice prints.
     /// Even the same person diarized from two different halves of a call
     /// scores 0.90 and up, while different people stay at 0.59 and below
-    /// (synthetic meetings, see SpeakerNamesEvalTests), so 0.75 sits between.
+    /// (synthetic meetings, see `tools/lab.sh names`), so 0.75 sits between.
     package static let carryOverThreshold: Float = 0.75
 
     /// Transcribe Again makes new speakers. Gives each the confirmed name of

@@ -12,7 +12,7 @@ import Testing
 @testable import EarlLLM
 
 /// R2-5: the live stage's tap, resampling, echo check, faces from voice slots
-/// and accessories. The model itself is exercised by LiveSpeakersEvalTests.
+/// and accessories. The model itself is exercised by `tools/lab.sh live-speakers`.
 struct LiveStageTests {
     // MARK: Ring buffer and tap
 

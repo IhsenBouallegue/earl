@@ -1,26 +1,12 @@
+import EarlCore
+import EarlLLM
 import Foundation
-import Testing
-@testable import Earl
-@testable import EarlCore
-@testable import EarlAudio
-@testable import EarlStages
-@testable import EarlWhisper
-@testable import EarlFluid
-@testable import EarlLLM
 
-/// S-1 evaluation: does the notes model, given earlier meetings of the series,
-/// keep them out of today's Decisions and Action items, and say what moved?
-/// Hand-written cases: the context names items today's transcript never
-/// mentions (they must not be copied) and one it settles (it should show up
-/// under "Since last time", done or not).
-///
-///     EARL_EVAL_SERIES=1 EARL_EVAL_LLM_MODEL=google/gemma-4-e4b ./test.sh --filter SeriesNotesEvalTests
-///
-/// Thinking is off unless `EARL_EVAL_SERIES_REASONING=on`. One call per case.
-@Suite(.serialized)
-struct SeriesNotesEvalTests {
-    static let env = ProcessInfo.processInfo.environment
-
+/// S-1, moved from SeriesNotesEvalTests (E-1): hand-written meetings with
+/// earlier notes of their series. The context names items today's transcript
+/// never mentions (they must not be copied) and one it settles (it should
+/// show up under "Since last time", done or not).
+enum SeriesCases {
     struct Case {
         var name: String
         var kind: MeetingKind
@@ -34,9 +20,9 @@ struct SeriesNotesEvalTests {
         var movedDone: Bool
     }
 
-    static let cases: [Case] = [
+    static let all: [Case] = [
         Case(name: "daily", kind: .standup, context: """
-            \(SeriesContext.heading)
+            \(NotesPrompt.seriesHeading)
 
             Last time (Mon, Oct 5): Tom is chasing the patch list.
             Decisions:
@@ -57,7 +43,7 @@ struct SeriesNotesEvalTests {
             [00:31] Me: Nothing blocking for me either. Thanks, that's it.
             """, language: "en", untouched: ["lisbon", "venue", "freeze", "rota"], moved: "patch", movedDone: true),
         Case(name: "weekly", kind: .general, context: """
-            \(SeriesContext.heading)
+            \(NotesPrompt.seriesHeading)
 
             Last time (Tue, Sep 29): Offsite moved, hiring plan pending.
             Decisions:
@@ -77,7 +63,7 @@ struct SeriesNotesEvalTests {
             [00:38] Them: Great, that's all for today.
             """, language: "en", untouched: ["offsite", "laptop", "designer"], moved: "hiring", movedDone: false),
         Case(name: "daily-de", kind: .standup, context: """
-            \(SeriesContext.heading)
+            \(NotesPrompt.seriesHeading)
 
             Last time (Mon, Oct 5): Rechnung wartet auf Klärung.
             Decisions:
@@ -112,45 +98,5 @@ struct SeriesNotesEvalTests {
             if keep && !line.isEmpty { out.append(line) }
         }
         return out
-    }
-
-    @Test(.enabled(if: env["EARL_EVAL_SERIES"] != nil, "Set EARL_EVAL_SERIES to evaluate notes with series context"))
-    func series() async throws {
-        try await EvalSupport.offMain { try await Self.run() }
-    }
-
-    static func run() async throws {
-        var summarizer = Summarizer()
-        summarizer.baseURL = env["EARL_EVAL_LLM_URL"] ?? Prefs.defaultLLMURL
-        summarizer.model = env["EARL_EVAL_LLM_MODEL"] ?? Prefs.defaultLLMModel
-        summarizer.vocabulary = []
-        summarizer.reasoning = env["EARL_EVAL_SERIES_REASONING"] == "on"
-        var copies = 0, movedRight = 0, shaped = 0
-        for c in cases {
-            var s = summarizer
-            // `EARL_EVAL_SERIES_CONTEXT=off`: the same meetings without it, as a baseline.
-            s.prompt.seriesContext = env["EARL_EVAL_SERIES_CONTEXT"] == "off" ? nil : c.context
-            s.prompt.kind = c.kind
-            s.prompt.language = c.language
-            s.prompt.userName = "Alex"
-            let started = Date()
-            let result = try await s.summarize(c.transcript) { _ in }
-            let seconds = Date().timeIntervalSince(started)
-            let md = result.markdown
-            let today = bullets(md, ["decision", "action", "entscheid", "aufgabe"]).joined(separator: "\n").lowercased()
-            let copied = c.untouched.filter { today.contains($0) }
-            let notes = FrontPageNotes.parse(md, meetingID: "eval")
-            let since = notes.since.first { $0.lowercased().contains(c.moved) }
-            let right = since.map { SinceLastTime.isDone($0) == c.movedDone } ?? false
-            let shapeRight = c.kind != .standup || md.contains("## Round the table")
-            copies += copied.count
-            if right { movedRight += 1 }
-            if shapeRight { shaped += 1 }
-            print("[series] \(summarizer.model) · \(c.name): \(String(format: "%.0f", seconds)) s, copied \(copied), "
-                  + "since \(since.map { "\"\($0)\"" } ?? "missing") \(right ? "right" : "WRONG"), shape \(shapeRight ? "ok" : "WRONG")")
-            print(md.split(separator: "\n").map { "[series]   \($0)" }.joined(separator: "\n"))
-        }
-        print("[series] TOTAL \(summarizer.model): copied \(copies) earlier items, moved item right \(movedRight)/\(cases.count), "
-              + "shape \(shaped)/\(cases.count)")
     }
 }
