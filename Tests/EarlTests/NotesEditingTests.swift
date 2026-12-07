@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 // E-1: editing a line of the notes by hand.
 struct NotesEditingTests {

@@ -3,17 +3,20 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 struct TranscriberTests {
     @Test func parsesLiveSegment() {
-        let turn = Transcriber.parseSegment("[00:01:02.500 --> 00:01:05.000]  Hello there", speaker: "Them")
+        let turn = WhisperRecognizer.parseSegment("[00:01:02.500 --> 00:01:05.000]  Hello there", speaker: "Them")
         #expect(turn?.start == 62.5)
         #expect(turn?.end == 65)
         #expect(turn?.text == "Hello there")
     }
 
     @Test func skipsNoiseSegments() {
-        #expect(Transcriber.parseSegment("[00:00:00.000 --> 00:00:02.000]  [BLANK_AUDIO]", speaker: "Me") == nil)
+        #expect(WhisperRecognizer.parseSegment("[00:00:00.000 --> 00:00:02.000]  [BLANK_AUDIO]", speaker: "Me") == nil)
     }
 
     @Test func dropsEchoedMicSegments() {
@@ -22,7 +25,7 @@ struct TranscriberTests {
             Turn(start: 0.3, end: 4.2, speaker: "Me", text: "let's ship the release on friday"),
             Turn(start: 6, end: 8, speaker: "Me", text: "Sounds good to me"),
         ]
-        let turns = Transcriber.buildTurns(from: segments)
+        let turns = Pipeline.buildTurns(from: segments)
         #expect(turns.map(\.speaker) == ["Them", "Me"])
         #expect(turns.last?.text == "Sounds good to me")
     }
@@ -32,7 +35,7 @@ struct TranscriberTests {
             Turn(start: 0, end: 2, speaker: "Them", text: "One."),
             Turn(start: 3, end: 5, speaker: "Them", text: "Two."),
         ]
-        #expect(Transcriber.buildTurns(from: segments).map(\.text) == ["One. Two."])
+        #expect(Pipeline.buildTurns(from: segments).map(\.text) == ["One. Two."])
     }
 
     // MARK: Mic phrases from a long word-level segment (Q-1)
@@ -59,7 +62,7 @@ struct TranscriberTests {
             (" Great", 2750, 3050),
         ]))
         defer { try? FileManager.default.removeItem(at: url) }
-        let parsed = try Transcriber.parsePhrases(url, speaker: "Me")
+        let parsed = try WhisperRecognizer.parsePhrases(url, speaker: "Me")
         #expect(parsed.phrases.map { $0.turn.text } == ["Hello there", "How are you?", "Great"])
         // Without a diarizer every phrase is a plain "Me" turn (R2-2's contract).
         #expect(parsed.phrases.allSatisfy { $0.turn.speakerID == nil && $0.turn.speaker == "Me" })
@@ -72,7 +75,7 @@ struct TranscriberTests {
             (" Alex", 0, 200), (" Weber:", 200, 400), (" Ja,", 500, 700), (" genau.", 700, 1000),
         ]))
         defer { try? FileManager.default.removeItem(at: url) }
-        let phrases = try Transcriber.parsePhrases(url, speaker: "Them", promptWords: ["alex", "weber"]).phrases
+        let phrases = try WhisperRecognizer.parsePhrases(url, speaker: "Them", promptWords: ["alex", "weber"]).phrases
         #expect(phrases.map { $0.turn.text } == ["Ja, genau."])
         #expect(phrases.first?.words.map(\.text).joined() == " Ja, genau.")
         #expect(phrases.first?.turn.start == 0.5)
@@ -87,9 +90,9 @@ struct TranscriberTests {
             (" How", 2000, 2200), (" are", 2200, 2400), (" you?", 2400, 2700),
         ]))
         defer { try? FileManager.default.removeItem(at: url) }
-        let phrases = try Transcriber.parsePhrases(url, speaker: "Me").phrases
+        let phrases = try WhisperRecognizer.parsePhrases(url, speaker: "Me").phrases
         let them = Turn(start: 1.0, end: 1.9, speaker: "Them", text: "Sure, one sec.")
-        let turns = Transcriber.buildTurns(from: phrases.map { $0.turn } + [them])
+        let turns = Pipeline.buildTurns(from: phrases.map { $0.turn } + [them])
         #expect(turns.map(\.speaker) == ["Me", "Them", "Me"])
         #expect(turns.map(\.text) == ["Hello there", "Sure, one sec.", "How are you?"])
     }

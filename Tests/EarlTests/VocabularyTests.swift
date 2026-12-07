@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 struct VocabularyTests {
     // MARK: Parsing
@@ -97,10 +100,10 @@ struct VocabularyTests {
 
     @Test func liveParseDropsEcho() {
         let line = "[00:00:00.000 --> 00:00:20.000]   Skyfield, Carnot, Ahsan, KPI."
-        #expect(Transcriber.parseSegment(line, speaker: "Them", promptWords: words) == nil)
-        #expect(Transcriber.parseSegment(line, speaker: "Them") != nil)
+        #expect(WhisperRecognizer.parseSegment(line, speaker: "Them", promptWords: words) == nil)
+        #expect(WhisperRecognizer.parseSegment(line, speaker: "Them") != nil)
         let real = "[00:00:00.000 --> 00:00:04.000]   We moved the Skyfield rollout to Carnot."
-        #expect(Transcriber.parseSegment(real, speaker: "Them", promptWords: words)?.text == "We moved the Skyfield rollout to Carnot.")
+        #expect(WhisperRecognizer.parseSegment(real, speaker: "Them", promptWords: words)?.text == "We moved the Skyfield rollout to Carnot.")
     }
 
     @Test func finalParseDropsEcho() throws {
@@ -114,7 +117,7 @@ struct VocabularyTests {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("earl-vocab-\(UUID().uuidString).json")
         try json.write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
-        let parsed = try Transcriber.parse(url, speaker: "Them", promptWords: words)
+        let parsed = try WhisperRecognizer.parse(url, speaker: "Them", promptWords: words)
         #expect(parsed.turns.map(\.text) == ["We moved the Skyfield rollout to Carnot."])
     }
 

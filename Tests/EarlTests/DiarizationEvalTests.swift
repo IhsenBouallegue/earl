@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// R2-2 evaluation on synthetic meetings (T-1): the call track of a
 /// `SyntheticMeeting` goes through the real pipeline (whisper, diarization and
@@ -131,7 +134,7 @@ struct DiarizationEvalTests {
         var diarization: Double
         if let cachedJSON, FileManager.default.fileExists(atPath: cachedJSON.path) {
             // The same steps as Transcriber.transcribe for a diarized track.
-            let words = try Transcriber.parsePhrases(cachedJSON, speaker: "Them")
+            let words = try WhisperRecognizer.parsePhrases(cachedJSON, speaker: "Them")
             let started = Date()
             let result = try await diarizer.run(audio: meeting.system)
             diarization = Date().timeIntervalSince(started)
@@ -143,7 +146,7 @@ struct DiarizationEvalTests {
             }
             var voices: [String: (track: String, embedding: [Float], seconds: Double)] = [:]
             for v in result.speakers { voices["system#\(v.index)"] = ("Them", v.embedding, v.seconds) }
-            (turns, speakers) = SpeakerAssignment.number(Transcriber.buildTurns(from: segments), voices: voices)
+            (turns, speakers) = SpeakerAssignment.number(Pipeline.buildTurns(from: segments), voices: voices)
         } else {
             // Only the call track: the app diarizes "Them" and not the mic.
             let work = try tempDir()

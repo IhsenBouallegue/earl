@@ -5,6 +5,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// R2-5: the live stage's tap, resampling, echo check, faces from voice slots
 /// and accessories. The model itself is exercised by LiveSpeakersEvalTests.

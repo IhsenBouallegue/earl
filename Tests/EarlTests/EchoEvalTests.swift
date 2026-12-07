@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// R2-4 evaluation on T-1's synthetic meetings: the `speakers` preset has the
 /// call's echo on the mic (-18 dB, 60-120 ms, reverb) and double talk; the
@@ -226,7 +229,7 @@ struct EchoEvalTests {
             if let prompt { args += ["--prompt", prompt] }
             _ = try SynthDSP.run(Prefs.defaultWhisperPath, args)
         }
-        return try Transcriber.parse(json, speaker: speaker, promptWords: VocabularyPrompt.words(in: prompt)).turns
+        return try WhisperRecognizer.parse(json, speaker: speaker, promptWords: VocabularyPrompt.words(in: prompt)).turns
     }
 
     /// Share of echo-only time muted, and of your speech muted, by frame.

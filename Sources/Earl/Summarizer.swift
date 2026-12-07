@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import Foundation
 
 /// A model as reported by the local AI server.

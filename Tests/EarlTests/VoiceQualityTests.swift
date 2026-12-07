@@ -4,6 +4,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// V-1: stretched words and silent call tracks.
 struct VoiceQualityTests {
@@ -56,7 +59,7 @@ struct VoiceQualityTests {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("earl-stretch-\(UUID().uuidString).json")
         try json.write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
-        let phrases = try Transcriber.parsePhrases(url, speaker: "Me").phrases
+        let phrases = try WhisperRecognizer.parsePhrases(url, speaker: "Me").phrases
         #expect(phrases.map(\.turn.text) == ["Okay.", "Mhm.", "Ja, okay."])
         #expect(phrases[1].turn.start > 777)
     }

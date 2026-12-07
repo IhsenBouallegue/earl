@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// Replays Ask Earl on a copy of a real meeting folder:
 /// EARL_ASK_LIBRARY=<copy of the library>, EARL_ASK_ID=<meeting id>,

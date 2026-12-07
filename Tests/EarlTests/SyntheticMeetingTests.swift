@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// Full synthetic meetings (T-1). These call `say`, `afconvert` and, for the
 /// baseline, Whisper, so they only run when asked:
@@ -144,7 +147,7 @@ struct SyntheticMeetingTests {
                 var args = ["-m", model, "-f", file.path, "-l", "auto", "-oj", "-of", base.path, "-np", "-t", "8"]
                 if FileManager.default.fileExists(atPath: Prefs.vadModel) { args += ["--vad", "-vm", Prefs.vadModel] }
                 try SynthDSP.run(whisperPath, args)
-                segments += try Transcriber.parse(base.appendingPathExtension("json"), speaker: speaker).turns
+                segments += try WhisperRecognizer.parse(base.appendingPathExtension("json"), speaker: speaker).turns
             }
             let raw = SyntheticScore.score(truth: meeting.truth, segments: SyntheticScore.segments(from: segments))
             print("[\(preset.rawValue)] Whisper, no separation, raw segments:\n\(raw)\n")
@@ -157,7 +160,7 @@ struct SyntheticMeetingTests {
                 // What survives Earl's own echo filter.
                 // buildTurns merges what it keeps, so find the surviving raw
                 // "Me" segments by their text and score those.
-                let keptMe = Transcriber.buildTurns(from: segments).filter { $0.speaker == "Me" }.map(\.text)
+                let keptMe = Pipeline.buildTurns(from: segments).filter { $0.speaker == "Me" }.map(\.text)
                 let filtered = segments.filter { s in s.speaker == "Them" || keptMe.contains { $0.contains(s.text) } }
                 let after = SyntheticScore.score(truth: meeting.truth, segments: SyntheticScore.segments(from: filtered))
                 print("[\(preset.rawValue)] after Earl's echo filter:\n\(after)\n")

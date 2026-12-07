@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import AppKit
 
 /// D-2: Earl must live in an Applications folder: a copy run from Downloads is

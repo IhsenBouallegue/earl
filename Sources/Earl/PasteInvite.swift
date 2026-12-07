@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import SwiftUI
 
 // R3-4: some meetings live on calendars this Mac can't see (a Microsoft

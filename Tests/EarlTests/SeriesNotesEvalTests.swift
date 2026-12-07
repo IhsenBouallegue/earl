@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// S-1 evaluation: does the notes model, given earlier meetings of the series,
 /// keep them out of today's Decisions and Action items, and say what moved?

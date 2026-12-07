@@ -2,6 +2,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// Q-1: a 30 s "Yeah." doesn't need a full set of notes.
 struct NotesGateTests {

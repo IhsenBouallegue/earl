@@ -1,5 +1,3 @@
-import EarlCore
-import EarlAudio
 import Foundation
 
 // R2-2 follow-up: a quiet participant who mostly says "mhm", "ja", "genau"
@@ -9,21 +7,27 @@ import Foundation
 // one person). This merges tiny voices that sound more like each other than
 // like any of the main voices.
 
-enum SpeakerConsolidation {
-    struct Options: Equatable {
+package enum SpeakerConsolidation {
+    package struct Options: Equatable {
         /// A voice with less talk time than this (and under a quarter of the
         /// main voice's) counts as small and may be merged.
-        var smallSeconds = 30.0
+        package var smallSeconds = 30.0
         /// Small voices merge only when their voice prints are at least this
         /// similar (cosine; one person on long clips scores ≥ 0.9, different
         /// people ≤ 0.6, short clips far less for either).
-        var minSimilarity = 0.35
+        package var minSimilarity = 0.35
         /// When set, a voice still shorter than this after merging is folded
         /// into the voice it's most similar to.
-        var foldSeconds: Double?
+        package var foldSeconds: Double?
+
+        package init(smallSeconds: Double = 30.0, minSimilarity: Double = 0.35, foldSeconds: Double? = nil) {
+            self.smallSeconds = smallSeconds
+            self.minSimilarity = minSimilarity
+            self.foldSeconds = foldSeconds
+        }
     }
 
-    static func cosine(_ a: [Float], _ b: [Float]) -> Double {
+    package static func cosine(_ a: [Float], _ b: [Float]) -> Double {
         guard a.count == b.count, !a.isEmpty else { return 0 }
         var dot = 0.0, na = 0.0, nb = 0.0
         for i in a.indices {
@@ -37,7 +41,7 @@ enum SpeakerConsolidation {
     /// Merges small voices, single linkage: two groups of small voices merge
     /// when their closest pair is at least `minSimilarity` alike and closer
     /// than either group is to any main voice. The most alike pair goes first.
-    static func consolidate(_ d: Diarization, options: Options = .init()) -> Diarization {
+    package static func consolidate(_ d: Diarization, options: Options = .init()) -> Diarization {
         let speakers = d.speakers
         guard speakers.count > 2 else { return d }
         let longest = speakers.map(\.seconds).max() ?? 0

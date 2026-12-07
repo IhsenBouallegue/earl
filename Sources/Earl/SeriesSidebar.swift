@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import SwiftUI
 
 // S-2 polish: the meetings that recur, bundled in the sidebar. The day list

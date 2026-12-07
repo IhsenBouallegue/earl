@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import SwiftUI
 
 // D-2: the first-run screens. Every screen fills the same five slots, always

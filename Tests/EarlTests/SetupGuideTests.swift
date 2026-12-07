@@ -2,6 +2,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 struct SetupGuideTests {
     var ready = SetupState(transcriberPresent: true, whisperModelPresent: true, vadPresent: true,

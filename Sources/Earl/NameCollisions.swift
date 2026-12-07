@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import Foundation
 
 // V-1: one name, one speaker, across every source. Each source already kept

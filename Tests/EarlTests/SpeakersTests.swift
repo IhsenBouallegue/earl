@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 struct SpeakersTests {
     static func words(_ list: [(String, Double, Double)]) -> [TimedWord] {
@@ -83,7 +86,7 @@ struct SpeakersTests {
             Turn(start: 2.5, end: 4, speaker: "Them", text: "Two.", speakerID: "S2"),
             Turn(start: 4.5, end: 6, speaker: "Them", text: "Three.", speakerID: "S2"),
         ]
-        let turns = Transcriber.buildTurns(from: segments)
+        let turns = Pipeline.buildTurns(from: segments)
         #expect(turns.map(\.text) == ["One.", "Two. Three."])
         #expect(turns.map(\.speakerID) == ["S1", "S2"])
     }
@@ -91,7 +94,7 @@ struct SpeakersTests {
     @Test func liveWordsJoinIntoLines() {
         var live: [Turn] = []
         for (i, w) in ["Hello", "there.", "How", "are", "you?"].enumerated() {
-            Transcriber.appendLive(Turn(start: Double(i) * 0.4, end: Double(i) * 0.4 + 0.3, speaker: "Them", text: w),
+            Pipeline.appendLive(Turn(start: Double(i) * 0.4, end: Double(i) * 0.4 + 0.3, speaker: "Them", text: w),
                                    to: &live)
         }
         #expect(live.map(\.text) == ["Hello there.", "How are you?"])
@@ -112,7 +115,7 @@ struct SpeakersTests {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("earl-words-\(UUID()).json")
         try json.write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
-        let parsed = try Transcriber.parsePhrases(url, speaker: "Them")
+        let parsed = try WhisperRecognizer.parsePhrases(url, speaker: "Them")
         #expect(parsed.language == "en")
         #expect(parsed.phrases.map(\.turn.text) == ["Hello there.", "Next one", "Later"])
         #expect(parsed.phrases[1].turn.start == 0.9)

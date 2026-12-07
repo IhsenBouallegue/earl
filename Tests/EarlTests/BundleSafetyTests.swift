@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// FluidAudio's resource bundle is not shipped in Earl.app (strict signing
 /// forbids it at the app root) and only FluidAudio's TTS reads it. So Earl must

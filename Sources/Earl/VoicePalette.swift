@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import SwiftUI
 
 // U-1: one colour per voice, carried through faces, bubbles, name labels and

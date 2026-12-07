@@ -3,7 +3,7 @@ import Foundation
 // Q-1: Whisper conditioning on its own previous text sometimes decodes a
 // loop ("you have a mapping on the, you have a mapping on the, …") or the
 // same passage twice a few seconds apart. Both are cleaned up per track,
-// before `Transcriber.buildTurns` merges the tracks, so cross-talk between
+// before `Pipeline.buildTurns` merges the tracks, so cross-talk between
 // "Me" and "Them" is never mistaken for a repeat.
 package enum TranscriptCleanup {
     /// A sentence needs at least this many words to count as a real repeat;

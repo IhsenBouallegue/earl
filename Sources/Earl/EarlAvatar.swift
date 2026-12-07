@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import SwiftUI
 
 // U-1: Earl himself. His avatar is the only squircle on the page (people are

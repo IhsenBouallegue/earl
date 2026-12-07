@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// D-4: every release must read what earlier releases wrote.
 /// The fixtures are synthetic (made with the app's own encoders) and pin the 0.5 formats.

@@ -4,6 +4,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// R3-5: which face each speaker's badge shows.
 struct AvatarBadgeTests {

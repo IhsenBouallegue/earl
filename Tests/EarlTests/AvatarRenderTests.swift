@@ -4,6 +4,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// R2-5: renders the stage's faces to PNGs for reviewing the look. Only runs
 /// with EARL_AVATAR_PNG set to an output folder:

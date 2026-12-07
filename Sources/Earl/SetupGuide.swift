@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import Foundation
 
 /// D-2: what's left before Earl can take a meeting, in the order to do it.

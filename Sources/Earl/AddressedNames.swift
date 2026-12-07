@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import Foundation
 
 // Q-3: names from who was addressed ("Tom, can you…", "Kam was bei dir,

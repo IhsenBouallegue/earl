@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import SwiftUI
 
 /// Opening Earl (Finder, Spotlight, Dock) shows the Meetings window, so the app

@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import Foundation
 
 /// D-2: facts about this Mac and this install, for pasting into a message to whoever set Earl up.

@@ -4,6 +4,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// R2-4: the echo gate's frame classifier on small synthetic signals, the text
 /// fallback, and the output device rules. Fast; the Whisper evaluation is
@@ -196,8 +199,8 @@ struct EchoFilterTests {
             Turn(start: 0, end: 2, speaker: "Them", text: "Sure."),
             Turn(start: 0.1, end: 2, speaker: "Me", text: "Sure."),
         ]
-        #expect(Transcriber.buildTurns(from: segments).map(\.speaker) == ["Them"])
-        #expect(Transcriber.buildTurns(from: segments, youSpans: [0.2...1.5]).map(\.speaker) == ["Them", "Me"])
+        #expect(Pipeline.buildTurns(from: segments).map(\.speaker) == ["Them"])
+        #expect(Pipeline.buildTurns(from: segments, youSpans: [0.2...1.5]).map(\.speaker) == ["Them", "Me"])
     }
 
     // MARK: - Output device and copy

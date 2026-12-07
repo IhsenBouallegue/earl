@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import SwiftUI
 
 // R2-3: names for the voices R2-2 found. You name them by clicking a chip or a
@@ -80,7 +83,7 @@ enum SpeakerEdit {
         return (join(renamed, speakerID: into), merged)
     }
 
-    /// Joins consecutive turns of one speaker, by the same rules as `Transcriber.buildTurns`.
+    /// Joins consecutive turns of one speaker, by the same rules as `Pipeline.buildTurns`.
     static func join(_ turns: [Turn], speakerID: String) -> [Turn] {
         var out: [Turn] = []
         for turn in turns.sorted(by: { $0.start < $1.start }) {

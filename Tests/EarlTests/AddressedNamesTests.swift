@@ -3,6 +3,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// Q-3: names from who was addressed, no LLM. Uses `SpeakerNamesTests`'
 /// `turn`/`speaker`/`meeting` helpers (same module, same test target).

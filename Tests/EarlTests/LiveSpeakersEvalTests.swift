@@ -4,6 +4,9 @@ import Testing
 @testable import Earl
 @testable import EarlCore
 @testable import EarlAudio
+@testable import EarlStages
+@testable import EarlWhisper
+@testable import EarlFluid
 
 /// R2-5 evaluation: T-1 meetings played through the live trackers in 100 ms
 /// chunks, as the stage gets them, scored against `truth.json`.

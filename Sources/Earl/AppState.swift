@@ -1,5 +1,8 @@
 import EarlCore
 import EarlAudio
+import EarlStages
+import EarlWhisper
+import EarlFluid
 import AppKit
 import Foundation
 import UserNotifications
@@ -385,7 +388,7 @@ final class AppState: ObservableObject {
                         case .language(let l):
                             job.language = l
                         case .segment(let turn):
-                            Transcriber.appendLive(turn, to: &job.liveTurns) // R2-2: words arrive one by one
+                            Pipeline.appendLive(turn, to: &job.liveTurns) // R2-2: words arrive one by one
                         case .diarizing:
                             job.status = "Telling voices apart…" // R2-2
                         case .removingEcho:
