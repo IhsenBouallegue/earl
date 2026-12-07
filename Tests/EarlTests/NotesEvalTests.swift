@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// R2-7 evaluation: meeting notes from T-1 synthetic scripts, through the real
 /// summarizer on the local LLM. The scripts hand out action items with known

@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import Foundation
 
 // S-3: Ask Earl. Questions about a meeting, a series or everything, answered

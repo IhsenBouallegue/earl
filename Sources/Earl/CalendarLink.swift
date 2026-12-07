@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import AppKit
 import EventKit
 import SwiftUI

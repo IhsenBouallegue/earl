@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import SwiftUI
 
 // W-1: name a voice once, everywhere. When you confirm a name and voice

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// V-1: one name, one speaker, across confirmed names, voice memory, direct
 /// address and the model.

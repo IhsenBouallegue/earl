@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// Q-1: replays Earl's real processing on a copy of a meeting folder, driven
 /// by `tools/reprocess.sh <folder> [--no-notes]`, so before/after

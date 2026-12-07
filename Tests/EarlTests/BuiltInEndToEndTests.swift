@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// D-3 Task 5: notes through the built-in engine, as Earl writes them: the
 /// `.builtIn` backend chosen from what's on disk, the bundled llama-server

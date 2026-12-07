@@ -1,6 +1,7 @@
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// Q-1: Whisper conditioning on its own previous text sometimes gets stuck in
 /// a loop, or decodes the same passage twice a few seconds apart.

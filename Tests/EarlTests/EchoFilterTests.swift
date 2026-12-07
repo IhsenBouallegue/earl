@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// R2-4: the echo gate's frame classifier on small synthetic signals, the text
 /// fallback, and the output device rules. Fast; the Whisper evaluation is

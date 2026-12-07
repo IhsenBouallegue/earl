@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import Foundation
 
 /// User settings, backed by UserDefaults. The keys are shared with the

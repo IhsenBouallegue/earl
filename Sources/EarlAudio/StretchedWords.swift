@@ -13,12 +13,12 @@ import Foundation
 // sentence end) was really said at the end of its span, right before the
 // next words; a lowercase word that ends a sentence ("time.") was said at
 // the start, right after the previous ones.
-enum StretchedWords {
+package enum StretchedWords {
     /// Longer than this, a single word is a stretched one. Even slow speech
     /// says a long German compound in well under two seconds.
-    static let maxSeconds = 2.0
+    package static let maxSeconds = 2.0
 
-    static func fix(_ words: [TimedWord]) -> [TimedWord] {
+    package static func fix(_ words: [TimedWord]) -> [TimedWord] {
         words.enumerated().map { index, word in
             let length = word.end - word.start
             guard length > maxSeconds else { return word }
@@ -41,7 +41,7 @@ enum StretchedWords {
 
     /// About how long it takes to say `text`: 75 ms a letter, within
     /// 0.25–1.2 s.
-    static func spokenLength(_ text: String) -> Double {
+    package static func spokenLength(_ text: String) -> Double {
         let letters = text.filter(\.isLetter).count
         return min(1.2, max(0.25, 0.15 + 0.075 * Double(letters)))
     }

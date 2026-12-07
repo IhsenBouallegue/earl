@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import SwiftUI
 
 struct MeetingsView: View {

@@ -1,6 +1,7 @@
 import Foundation
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// Scores a transcript against a synthetic meeting's `truth.json` (T-1), so
 /// every evaluation measures the same things the same way.

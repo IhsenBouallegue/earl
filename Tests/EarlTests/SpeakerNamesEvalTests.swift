@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// R2-3 evaluation: realistic synthetic meetings (T-1), in which people address
 /// each other by name, run through whisper and diarization, then through the

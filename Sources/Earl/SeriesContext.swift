@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import Foundation
 
 // S-1: notes that remember. What the notes model is told about earlier

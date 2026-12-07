@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 struct TodosTests {
     static let summary = """

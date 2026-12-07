@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// U-4: the recording screen's turn history and its copy.
 struct RecordingScreenTests {

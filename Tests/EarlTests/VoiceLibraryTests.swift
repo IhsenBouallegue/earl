@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// R3-3: the voice library's rules, on plain values and a temporary file.
 struct VoiceLibraryTests {

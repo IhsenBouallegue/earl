@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import AppKit
 
 /// D-2: Earl must live in an Applications folder: a copy run from Downloads is

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// Full synthetic meetings (T-1). These call `say`, `afconvert` and, for the
 /// baseline, Whisper, so they only run when asked:

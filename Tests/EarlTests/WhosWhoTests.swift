@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 // W-1: who the card asks about, Earl's words, names to suggest and what to play.
 struct WhosWhoTests {

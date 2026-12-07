@@ -1,6 +1,7 @@
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 struct DiagnosticsTests {
     @Test func reportHasFactsButNoMeetingContent() {

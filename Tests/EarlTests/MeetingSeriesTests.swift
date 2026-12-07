@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 struct MeetingSeriesTests {
     private func meeting(_ id: String, calendarTitle: String?, eventID: String? = "E", day: Int,

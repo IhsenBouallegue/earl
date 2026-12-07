@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import SwiftUI
 
 // P-1: one switch for people who want Earl to keep words, not voices. With

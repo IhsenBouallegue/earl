@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 // E-1: renames patch the notes in place.
 struct NotesPatchTests {

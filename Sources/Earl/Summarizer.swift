@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import Foundation
 
 /// A model as reported by the local AI server.

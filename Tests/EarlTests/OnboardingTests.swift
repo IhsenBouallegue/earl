@@ -1,6 +1,7 @@
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// D-2: the first-run window's flow and words, without the window.
 struct OnboardingTests {

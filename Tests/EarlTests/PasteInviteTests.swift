@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 struct InviteParserTests {
     func names(_ text: String) -> [String] { InviteParser.parse(text).attendees.map(\.name) }

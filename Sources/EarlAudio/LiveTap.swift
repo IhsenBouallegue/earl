@@ -1,4 +1,3 @@
-import EarlCore
 import AVFoundation
 import Foundation
 
@@ -11,9 +10,9 @@ import Foundation
 /// that the other side holds just long enough to swap the inbox out. If
 /// analysis falls behind, the oldest samples are dropped from the inbox, never
 /// from the recording.
-final class LiveTap: @unchecked Sendable {
+package final class LiveTap: @unchecked Sendable {
     /// Beyond this much unread audio, analysis has stalled and old samples go.
-    static let maxInboxSeconds = 2.0
+    package static let maxInboxSeconds = 2.0
 
     private let lock = NSLock()
     private var inbox: [Float] = []
@@ -21,13 +20,13 @@ final class LiveTap: @unchecked Sendable {
     private var rate: Double = 48000
     private var dropped = 0
 
-    init() {
+    package init() {
         inbox.reserveCapacity(Int(48000 * Self.maxInboxSeconds))
         spare.reserveCapacity(Int(48000 * Self.maxInboxSeconds))
     }
 
     /// Called on the audio queue with each captured buffer (first channel only).
-    func push(_ buffer: AVAudioPCMBuffer) {
+    package func push(_ buffer: AVAudioPCMBuffer) {
         let sampleRate = buffer.format.sampleRate
         buffer.withFirstChannel { append($0, rate: sampleRate) }
     }
@@ -52,7 +51,7 @@ final class LiveTap: @unchecked Sendable {
     }
 
     /// Takes everything pushed since the last call, at the capture rate.
-    func drain() -> (samples: [Float], rate: Double, dropped: Int) {
+    package func drain() -> (samples: [Float], rate: Double, dropped: Int) {
         lock.lock()
         swap(&inbox, &spare)
         let rate = rate
@@ -67,26 +66,26 @@ final class LiveTap: @unchecked Sendable {
 
 /// The last few seconds of one track at 16 kHz mono, oldest first. Lock
 /// protected, so a reader on another thread always sees whole appends.
-final class AudioRing: @unchecked Sendable {
-    let capacity: Int
+package final class AudioRing: @unchecked Sendable {
+    package let capacity: Int
     private var storage: [Float]
     private var head = 0 // next write position
     private var written = 0
     private let lock = NSLock()
 
-    init(capacity: Int) {
+    package init(capacity: Int) {
         self.capacity = max(1, capacity)
         storage = [Float](repeating: 0, count: self.capacity)
     }
 
-    convenience init(seconds: Double = 10, sampleRate: Double = LiveAudio.sampleRate) {
+    package convenience init(seconds: Double = 10, sampleRate: Double = LiveAudio.sampleRate) {
         self.init(capacity: Int(seconds * sampleRate))
     }
 
     /// Samples appended since the ring was made (including overwritten ones).
-    var totalWritten: Int { lock.withLock { written } }
+    package var totalWritten: Int { lock.withLock { written } }
 
-    func append(_ samples: [Float]) {
+    package func append(_ samples: [Float]) {
         guard !samples.isEmpty else { return }
         lock.withLock {
             // Only the newest `capacity` samples can survive.
@@ -103,7 +102,7 @@ final class AudioRing: @unchecked Sendable {
     }
 
     /// The newest `count` samples (fewer if the ring holds fewer), oldest first.
-    func latest(_ count: Int) -> [Float] {
+    package func latest(_ count: Int) -> [Float] {
         lock.withLock {
             let n = min(count, capacity, written)
             guard n > 0 else { return [] }
@@ -114,14 +113,14 @@ final class AudioRing: @unchecked Sendable {
     }
 }
 
-enum LiveAudio {
-    static let sampleRate: Double = 16000
+package enum LiveAudio {
+    package static let sampleRate: Double = 16000
     /// Level frames of 10 ms, for voice activity and the echo check.
-    static let frameSamples = 160
-    static let frameSeconds = 0.01
+    package static let frameSamples = 160
+    package static let frameSeconds = 0.01
 
     /// dBFS of each whole 10 ms frame in `samples`; a partial frame at the end is ignored.
-    static func frameLevels(_ samples: ArraySlice<Float>) -> [Float] {
+    package static func frameLevels(_ samples: ArraySlice<Float>) -> [Float] {
         var out: [Float] = []
         out.reserveCapacity(samples.count / frameSamples)
         var i = samples.startIndex
@@ -137,13 +136,15 @@ enum LiveAudio {
 
 /// Streams mono audio at any rate to 16 kHz with `AVAudioConverter`, keeping
 /// the filter state between calls so chunks join without clicks.
-final class Resampler {
+package final class Resampler {
+    package init() {}
+
     private var converter: AVAudioConverter?
     private var inputRate: Double = 0
     private let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: LiveAudio.sampleRate,
                                        channels: 1, interleaved: false)!
 
-    func convert(_ samples: [Float], rate: Double) -> [Float] {
+    package func convert(_ samples: [Float], rate: Double) -> [Float] {
         guard !samples.isEmpty, rate > 0 else { return [] }
         if rate == LiveAudio.sampleRate { return samples }
         if converter == nil || rate != inputRate,
@@ -178,15 +179,15 @@ final class Resampler {
 /// Tells whether the microphone is mostly hearing the call through the
 /// speakers: its level envelope then follows the call audio's, a few tens of
 /// milliseconds late. Your own voice doesn't follow the call's rhythm.
-enum EchoCheck {
+package enum EchoCheck {
     /// How much history the check looks at: 300 ms, plus room for the delay.
-    static let windowFrames = 30
-    static let maxLagFrames = 15
-    static var historyFrames: Int { windowFrames + maxLagFrames }
+    package static let windowFrames = 30
+    package static let maxLagFrames = 15
+    package static var historyFrames: Int { windowFrames + maxLagFrames }
 
     /// `mic` and `system` are 10 ms frame levels in dBFS, oldest first, the
     /// newest frames aligned. Needs `historyFrames` of each.
-    static func isEcho(mic: [Float], system: [Float], threshold: Float = 0.85) -> Bool {
+    package static func isEcho(mic: [Float], system: [Float], threshold: Float = 0.85) -> Bool {
         guard mic.count >= historyFrames, system.count >= historyFrames else { return false }
         let micWindow = Array(mic.suffix(windowFrames))
         // Nothing to confuse: the call is quiet, or the mic hears nothing.
@@ -202,7 +203,7 @@ enum EchoCheck {
     }
 
     /// Pearson correlation; 0 when either side is flat.
-    static func correlation(_ a: [Float], _ b: [Float]) -> Float {
+    package static func correlation(_ a: [Float], _ b: [Float]) -> Float {
         let n = Float(min(a.count, b.count))
         guard n > 1 else { return 0 }
         let ma = a.reduce(0, +) / n, mb = b.reduce(0, +) / n
@@ -222,7 +223,7 @@ extension AVAudioPCMBuffer {
     /// ScreenCaptureKit hands over a Bluetooth headset mic as interleaved
     /// Int16, which has no `floatChannelData`: read only that, the mic
     /// looked silent ("Mic quiet for 16 min" while talking).
-    func withFirstChannel<R>(_ body: (UnsafeBufferPointer<Float>) -> R) -> R? {
+    package func withFirstChannel<R>(_ body: (UnsafeBufferPointer<Float>) -> R) -> R? {
         let n = Int(frameLength)
         guard n > 0 else { return nil }
         let stride = format.isInterleaved ? Int(format.channelCount) : 1

@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import Foundation
 import Synchronization
 

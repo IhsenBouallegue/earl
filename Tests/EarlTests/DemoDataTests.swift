@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// U-0: the demo meetings load through the real code and show what the
 /// snapshots promise.

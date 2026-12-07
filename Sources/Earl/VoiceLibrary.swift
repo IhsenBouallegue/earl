@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import SwiftUI
 
 // R3-3: remembers the voices of people you've named, so Earl can name them

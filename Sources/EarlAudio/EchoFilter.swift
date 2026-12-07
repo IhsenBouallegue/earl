@@ -12,18 +12,18 @@ import Foundation
 /// temporary copy of the mic track, frames with more than the echo (you, or
 /// you over the call) are left alone. Works on band energies, not waveforms,
 /// so the speaker's and room's filtering only has to be estimated per band.
-enum EchoFilter {
-    static let sampleRate = 16000.0
+package enum EchoFilter {
+    package static let sampleRate = 16000.0
     /// 10 ms hop, 32 ms window.
-    static let hop = 160
-    static let windowLength = 512
-    static let frameSeconds = 0.01
-    static let bandCount = 24
+    package static let hop = 160
+    package static let windowLength = 512
+    package static let frameSeconds = 0.01
+    package static let bandCount = 24
     /// Lags searched, in frames: a little negative in case the two tracks
     /// start slightly misaligned, up to 400 ms of speaker, room and buffer delay.
-    static let lags = -5...40
+    package static let lags = -5...40
 
-    enum Label: UInt8 {
+    package enum Label: UInt8 {
         /// Only mic noise.
         case silence
         /// The mic hears only the call.
@@ -34,24 +34,24 @@ enum EchoFilter {
         case both
     }
 
-    struct Analysis {
-        var labels: [Label]
+    package struct Analysis {
+        package var labels: [Label]
         /// Frames muted in the cleaned mic track.
-        var mute: [Bool]
+        package var mute: [Bool]
         /// Frames where the gate is sure it heard you: more than the echo, and
         /// the mic's envelope doesn't follow the call's.
-        var heardYou: [Bool]
-        var delayMs: Double
+        package var heardYou: [Bool]
+        package var delayMs: Double
         /// Mean band correlation between the mic and the delayed call at the best lag.
-        var correlation: Float
+        package var correlation: Float
         /// False when the mic doesn't follow the call (headphones, muted speakers):
         /// nothing is muted then.
-        var detected: Bool
+        package var detected: Bool
 
-        var removedSeconds: Double { Double(mute.lazy.filter { $0 }.count) * EchoFilter.frameSeconds }
+        package var removedSeconds: Double { Double(mute.lazy.filter { $0 }.count) * EchoFilter.frameSeconds }
 
         /// Where the gate heard you, in seconds.
-        func youSpans() -> [ClosedRange<Double>] {
+        package func youSpans() -> [ClosedRange<Double>] {
             var spans: [ClosedRange<Double>] = []
             var start: Int?
             for i in 0...heardYou.count {
@@ -64,15 +64,31 @@ enum EchoFilter {
             }
             return spans
         }
+
+        package init(labels: [Label], mute: [Bool], heardYou: [Bool], delayMs: Double, correlation: Float, detected: Bool) {
+            self.labels = labels
+            self.mute = mute
+            self.heardYou = heardYou
+            self.delayMs = delayMs
+            self.correlation = correlation
+            self.detected = detected
+        }
     }
 
-    struct Result {
+    package struct Result {
         /// The cleaned mic track, in the temporary folder. The caller deletes it.
-        var cleaned: URL
-        var removedSeconds: Double
+        package var cleaned: URL
+        package var removedSeconds: Double
         /// Where the gate heard you; the text fallback leaves segments there alone.
-        var youSpans: [ClosedRange<Double>]
-        var delayMs: Double
+        package var youSpans: [ClosedRange<Double>]
+        package var delayMs: Double
+
+        package init(cleaned: URL, removedSeconds: Double, youSpans: [ClosedRange<Double>], delayMs: Double) {
+            self.cleaned = cleaned
+            self.removedSeconds = removedSeconds
+            self.youSpans = youSpans
+            self.delayMs = delayMs
+        }
     }
 
     // MARK: - Files
@@ -80,12 +96,12 @@ enum EchoFilter {
     /// Writes a copy of `mic` with the echo-only stretches silenced. Returns nil
     /// when there's no echo to remove (or the files aren't 16 kHz mono); the
     /// original mic track is never changed.
-    static func clean(mic: URL, system: URL) throws -> Result? {
+    package static func clean(mic: URL, system: URL) throws -> Result? {
         try cleanAndAnalyze(mic: mic, system: system).result
     }
 
     /// `clean`, also returning the analysis (nil if the files couldn't be analyzed).
-    static func cleanAndAnalyze(mic: URL, system: URL) throws -> (result: Result?, analysis: Analysis?) {
+    package static func cleanAndAnalyze(mic: URL, system: URL) throws -> (result: Result?, analysis: Analysis?) {
         let micFile = try AVAudioFile(forReading: mic)
         let sysFile = try AVAudioFile(forReading: system)
         for f in [micFile, sysFile] where f.processingFormat.sampleRate != sampleRate || f.processingFormat.channelCount != 1 {
@@ -137,7 +153,7 @@ enum EchoFilter {
 
     /// Per-sample gain from the per-frame mute mask: a 10 ms linear fade
     /// between frame centers, so muting never clicks.
-    static func frameGains(_ mute: [Bool]) -> (Int) -> Float {
+    package static func frameGains(_ mute: [Bool]) -> (Int) -> Float {
         let half = windowLength / 2
         return { sample in
             guard !mute.isEmpty else { return 1 }
@@ -152,35 +168,39 @@ enum EchoFilter {
     // MARK: - Analysis
 
     /// Band energies per frame, band-major: `bands[b][frame]`.
-    struct Features {
-        var bands: [[Float]]
-        var count: Int { bands.first?.count ?? 0 }
+    package struct Features {
+        package var bands: [[Float]]
+        package var count: Int { bands.first?.count ?? 0 }
+
+        package init(bands: [[Float]]) {
+            self.bands = bands
+        }
     }
 
-    static func features(of samples: [Float]) -> Features {
+    package static func features(of samples: [Float]) -> Features {
         let analyzer = BandAnalyzer()
         samples.withUnsafeBufferPointer { analyzer.feed($0) }
         return analyzer.finish()
     }
 
-    static func analyze(mic: [Float], system: [Float]) -> Analysis {
+    package static func analyze(mic: [Float], system: [Float]) -> Analysis {
         analyze(mic: features(of: mic), system: features(of: system))
     }
 
     // Tuning. Energies are powers; ratios below are power ratios.
     /// The echo is predicted this much louder than estimated before a frame
     /// counts as more than echo (6 dB of margin for the estimate's error).
-    static let echoMargin: Float = 4
+    package static let echoMargin: Float = 4
     /// What's left after the echo must be this share of the mic's energy to be you.
-    static let youShare: Float = 0.35
+    package static let youShare: Float = 0.35
     /// Reverb tail of the predicted echo: 60 dB of decay in this many seconds.
-    static let tailSeconds = 0.6
+    package static let tailSeconds = 0.6
     /// Mean band correlation at the best lag above which the mic hears the call.
-    static let detectThreshold: Float = 0.15
+    package static let detectThreshold: Float = 0.15
     /// Local correlation above which the mic follows the call (see `heardYou`).
-    static let followThreshold: Float = 0.5
+    package static let followThreshold: Float = 0.5
 
-    static func analyze(mic: Features, system: Features) -> Analysis {
+    package static func analyze(mic: Features, system: Features) -> Analysis {
         let n = mic.count
         let nb = bandCount
         guard n > 0 else {
@@ -267,7 +287,7 @@ enum EchoFilter {
 
     /// Mean band correlation of log energies between the mic and the delayed
     /// call over ±`radius` frames, per frame.
-    static func localCorrelation(mic: [[Float]], system: [[Float]], lag: [Int], radius: Int) -> [Float] {
+    package static func localCorrelation(mic: [[Float]], system: [[Float]], lag: [Int], radius: Int) -> [Float] {
         let n = mic.first?.count ?? 0
         var total = [Double](repeating: 0, count: n)
         // Prefix sums of x, y, x², y², xy, reused per band.
@@ -307,7 +327,7 @@ enum EchoFilter {
 
     /// Labels each frame from the mic energy left over after the predicted
     /// echo (with margin) and the noise floor; also whether echo is audible.
-    static func classify(mic: [[Float]], noise: [[Float]], predicted: [[Float]], gain: [Float])
+    package static func classify(mic: [[Float]], noise: [[Float]], predicted: [[Float]], gain: [Float])
         -> (labels: [Label], echoPresent: [Bool]) {
         let n = mic.first?.count ?? 0
         let zeros = [Float](repeating: 0, count: n)
@@ -337,7 +357,7 @@ enum EchoFilter {
 
     /// Best lag per frame (from minute-long windows, falling back to the
     /// whole call), the mean band correlation at the global best lag, and that lag.
-    static func estimateLags(mic: [[Float]], system: [[Float]]) -> (perFrame: [Int], correlation: Float, lag: Int) {
+    package static func estimateLags(mic: [[Float]], system: [[Float]]) -> (perFrame: [Int], correlation: Float, lag: Int) {
         let n = mic.first?.count ?? 0
         // Log energies, centred per band, correlated only where the call is audible.
         func logs(_ x: [[Float]]) -> [[Float]] {
@@ -444,7 +464,7 @@ enum EchoFilter {
     /// Mic noise floor per band and frame: a low percentile over 30 s blocks,
     /// then the lowest of the neighbouring blocks, so a long stretch of speech
     /// or echo never passes for the floor.
-    static func noiseFloor(_ bands: [[Float]]) -> [[Float]] {
+    package static func noiseFloor(_ bands: [[Float]]) -> [[Float]] {
         let block = 3000
         return bands.map { band in
             let n = band.count
@@ -461,14 +481,14 @@ enum EchoFilter {
 
     /// From an even sample of at most 20 000 values: close enough, and an
     /// hour-long track isn't sorted two dozen times.
-    static func percentile(_ x: [Float], _ p: Double) -> Float {
+    package static func percentile(_ x: [Float], _ p: Double) -> Float {
         guard !x.isEmpty else { return 0 }
         let step = max(1, x.count / 20000)
         let sorted = (step == 1 ? x : stride(from: 0, to: x.count, by: step).map { x[$0] }).sorted()
         return sorted[min(sorted.count - 1, max(0, Int(Double(sorted.count - 1) * p)))]
     }
 
-    static func medianFilter(_ x: [Bool], radius: Int) -> [Bool] {
+    package static func medianFilter(_ x: [Bool], radius: Int) -> [Bool] {
         guard !x.isEmpty else { return x }
         var ones = 0
         var out = [Bool](repeating: false, count: x.count)
@@ -484,7 +504,7 @@ enum EchoFilter {
     }
 
     /// Fills runs of false no longer than `maxGap` between two trues.
-    static func closeGaps(_ x: [Bool], maxGap: Int) -> [Bool] {
+    package static func closeGaps(_ x: [Bool], maxGap: Int) -> [Bool] {
         var out = x
         var lastTrue: Int?
         for i in x.indices where x[i] {
@@ -496,7 +516,7 @@ enum EchoFilter {
         return out
     }
 
-    static func dilate(_ x: [Bool], before: Int, after: Int) -> [Bool] {
+    package static func dilate(_ x: [Bool], before: Int, after: Int) -> [Bool] {
         var out = x
         for i in x.indices where x[i] {
             for j in max(0, i - before)...min(x.count - 1, i + after) { out[j] = true }
@@ -506,7 +526,7 @@ enum EchoFilter {
 }
 
 /// Band energies of 32 ms Hann-windowed frames every 10 ms, fed in chunks.
-final class BandAnalyzer {
+package final class BandAnalyzer {
     private let n = EchoFilter.windowLength
     private let hop = EchoFilter.hop
     private let setup: FFTSetup
@@ -517,7 +537,7 @@ final class BandAnalyzer {
     private var bands: [[Float]]
     private var real: [Float], imag: [Float], windowed: [Float], power: [Float]
 
-    init() {
+    package init() {
         setup = vDSP_create_fftsetup(9, FFTRadix(kFFTRadix2))!
         window = vDSP.window(ofType: Float.self, usingSequence: .hanningDenormalized, count: n, isHalfWindow: false)
         // Mel-spaced bands from 100 Hz to 8 kHz, at least one bin each.
@@ -541,7 +561,7 @@ final class BandAnalyzer {
 
     deinit { vDSP_destroy_fftsetup(setup) }
 
-    func feed(_ samples: UnsafeBufferPointer<Float>) {
+    package func feed(_ samples: UnsafeBufferPointer<Float>) {
         pending.append(contentsOf: samples)
         var start = 0
         while start + n <= pending.count {
@@ -552,7 +572,7 @@ final class BandAnalyzer {
     }
 
     /// Pads the tail with silence so the last samples get a frame too.
-    func finish() -> EchoFilter.Features {
+    package func finish() -> EchoFilter.Features {
         if !pending.isEmpty {
             let tail = pending.count
             pending += [Float](repeating: 0, count: n)
@@ -594,16 +614,16 @@ final class BandAnalyzer {
 
 // MARK: - Copy
 
-enum EchoHint {
+package enum EchoHint {
     /// The recording view's footer.
-    static func text(usedSpeakers: Bool?) -> String {
+    package static func text(usedSpeakers: Bool?) -> String {
         usedSpeakers == true
             ? "You're on speakers. Earl removes the echo, but headphones give the cleanest transcript."
             : "Headphones give the cleanest transcript."
     }
 
     /// The Details tab's echo line; nil when the gate didn't run.
-    static func removedText(_ seconds: Double?) -> String? {
+    package static func removedText(_ seconds: Double?) -> String? {
         guard let seconds else { return nil }
         return seconds < 1 ? "None found on the mic" : "Removed from \(Format.duration(seconds)) of mic audio"
     }
@@ -612,14 +632,14 @@ enum EchoHint {
 // MARK: - Output device
 
 /// The default output device at recording start, and whether the mic can hear it.
-struct OutputDevice: Equatable {
-    var name: String
+package struct OutputDevice: Equatable {
+    package var name: String
     /// True for speakers, false for headphones, nil when the kind of device
     /// doesn't tell (a USB interface, a virtual device, an unknown Bluetooth
     /// name). Only false skips the echo gate; it checks for echo itself.
-    var isSpeakers: Bool?
+    package var isSpeakers: Bool?
 
-    static func current() -> OutputDevice? {
+    package static func current() -> OutputDevice? {
         var device = AudioObjectID(kAudioObjectUnknown)
         guard get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &device),
               device != kAudioObjectUnknown else { return nil }
@@ -632,7 +652,7 @@ struct OutputDevice: Equatable {
         return OutputDevice(name: name, isSpeakers: isSpeakers(name: name, transport: transport, dataSource: source))
     }
 
-    static func isSpeakers(name: String, transport: UInt32, dataSource: UInt32) -> Bool? {
+    package static func isSpeakers(name: String, transport: UInt32, dataSource: UInt32) -> Bool? {
         let lower = name.lowercased()
         let headphones = ["headphone", "headset", "airpods", "earpods", "beats", "buds", "earbuds", "wh-", "wf-",
                           "quietcomfort", "qc35", "qc45", "jabra", "plantronics", "poly ", "shokz", "aftershokz"]
@@ -665,6 +685,11 @@ struct OutputDevice: Equatable {
             AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0) == noErr
         }
     }
+
+    package init(name: String, isSpeakers: Bool? = nil) {
+        self.name = name
+        self.isSpeakers = isSpeakers
+    }
 }
 
 // MARK: - Text fallback
@@ -674,7 +699,7 @@ extension EchoFilter {
     /// at the same time. `youSpans` is where the signal step heard you (nil
     /// when it didn't run); segments there stay, so your own "sure" over the
     /// call isn't taken for its echo.
-    static func dropEchoedSegments(_ segments: [Turn], youSpans: [ClosedRange<Double>]?) -> [Turn] {
+    package static func dropEchoedSegments(_ segments: [Turn], youSpans: [ClosedRange<Double>]?) -> [Turn] {
         let them = segments.filter { $0.speaker == "Them" }.sorted { $0.start < $1.start }
         return segments.filter { seg in
             guard seg.speaker == "Me" else { return true }
@@ -694,7 +719,7 @@ extension EchoFilter {
     /// call within 1.5 s, relative to its length, weighted by how much of the
     /// segment the call covers in time. Short segments must match exactly.
     /// `maxDistance` caps the edits allowed regardless of length.
-    static func isEcho(_ seg: Turn, them: [Turn], maxDistance: Int = .max) -> Bool {
+    package static func isEcho(_ seg: Turn, them: [Turn], maxDistance: Int = .max) -> Bool {
         let mine = words(seg.text)
         guard !mine.isEmpty else { return false }
         let near = them.filter { $0.start < seg.end + 1.5 && seg.start < $0.end + 1.5 }
@@ -714,7 +739,7 @@ extension EchoFilter {
     }
 
     /// Fewest word edits turning `a` into some contiguous run of `b`.
-    static func substringEditDistance(_ a: [String], in b: [String]) -> Int {
+    package static func substringEditDistance(_ a: [String], in b: [String]) -> Int {
         guard !a.isEmpty else { return 0 }
         guard !b.isEmpty else { return a.count }
         // Row i: cost of matching a[0..<i] ending at each position of b; the
@@ -730,7 +755,7 @@ extension EchoFilter {
         return prev.min() ?? a.count
     }
 
-    static func words(_ s: String) -> [String] {
+    package static func words(_ s: String) -> [String] {
         s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
     }
 }

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// Parakeet Ultra's pieces that run without the model: the mic gate, the
 /// phrases and the language guess.
@@ -12,37 +13,8 @@ struct ParakeetTests {
         #expect(TranscriptionEngine(rawValue: "something else") == nil)
     }
 
-    @Test func micGateNames() {
-        #expect(ParakeetEngine.MicGate("vad") == .vad)
-        #expect(ParakeetEngine.MicGate("level") == .level)
-        #expect(ParakeetEngine.MicGate("vad+level") == .app)
-        #expect(ParakeetEngine.MicGate("") == nil)
-    }
-
     /// The wearer at about -24 dB, the call leaking into the headset at about
     /// -66 dB: the leak goes, the wearer and a quieter reply of theirs stay.
-    @Test func levelGateDropsTheLeakingCallAndKeepsTheWearer() {
-        func tone(_ amplitude: Float, seconds: Int) -> [Float] {
-            (0..<(seconds * 16000)).map { Float(sin(Double($0) * 0.3)) * amplitude }
-        }
-        let wearer = tone(0.09, seconds: 4) // ≈ -24 dB
-        let leak = tone(0.0007, seconds: 3) // ≈ -66 dB
-        let quieterReply = tone(0.03, seconds: 1) // ≈ -33 dB
-        let samples = wearer + leak + quieterReply + leak
-        var regions: [Range<Int>] = []
-        var start = 0
-        for part in [wearer, leak, quieterReply, leak] {
-            regions.append(start..<start + part.count)
-            start += part.count
-        }
-        let kept = ParakeetEngine.loudRegions(regions, of: samples)
-        #expect(kept == [regions[0], regions[2]])
-    }
-
-    @Test func levelGateOnSilenceKeepsNothingLoud() {
-        #expect(ParakeetEngine.loudRegions([], of: []).isEmpty)
-    }
-
     @Test func phrasesBreakAtPausesAndSentenceEnds() {
         let words = [
             TimedWord(text: " Guten", start: 0, end: 0.3), TimedWord(text: " Morgen.", start: 0.35, end: 0.8),

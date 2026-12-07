@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// S-2: Earl's brief, assembled from earlier notes of a series.
 struct BriefTests {

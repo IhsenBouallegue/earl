@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// R2-4 evaluation on T-1's synthetic meetings: the `speakers` preset has the
 /// call's echo on the mic (-18 dB, 60-120 ms, reverb) and double talk; the

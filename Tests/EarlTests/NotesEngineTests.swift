@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 struct NotesEngineTests {
     static func lm(_ key: String, _ gb: Double, type: String = "llm") -> LMStudioModel {

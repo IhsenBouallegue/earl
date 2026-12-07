@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 @Suite struct SandboxTests {
     @Test func folderComesFromTheFlagOrTheEnvironment() {

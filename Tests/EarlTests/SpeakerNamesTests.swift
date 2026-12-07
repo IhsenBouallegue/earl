@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 struct SpeakerNamesTests {
     static func speaker(_ id: String, _ track: String = "Them", name: String? = nil, source: Speaker.NameSource? = nil,

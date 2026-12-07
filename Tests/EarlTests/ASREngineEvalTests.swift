@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 /// V-1: Parakeet TDT v3 (FluidAudio, Neural Engine) against Whisper as Earl
 /// runs it, on T-1 synthetic meetings and on copies of real ones. Heavy:

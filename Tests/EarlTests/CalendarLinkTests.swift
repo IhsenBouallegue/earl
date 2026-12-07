@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlAudio
 
 struct CalendarMatcherTests {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)

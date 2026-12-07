@@ -1,4 +1,5 @@
 import EarlCore
+import EarlAudio
 import Foundation
 
 // E-1: renaming a speaker patches the notes in place. Since Q-3 the notes keep
