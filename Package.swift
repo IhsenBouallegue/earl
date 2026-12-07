@@ -12,8 +12,20 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.6"),
     ],
     targets: [
-        .executableTarget(name: "Earl", dependencies: [.product(name: "FluidAudio", package: "FluidAudio"),
-                                         .product(name: "Sparkle", package: "Sparkle")],
+        // E-1: dependencies point down only. Earl (the app) → the adapters
+        // (EarlWhisper, EarlFluid, EarlLLM) → EarlStages and EarlAudio →
+        // EarlCore. Adapters never import each other, and nothing below Earl
+        // touches SwiftUI, AppKit, Prefs or global state (tools/check-layers.sh).
+        .target(name: "EarlCore", path: "Sources/EarlCore"),
+        .target(name: "EarlAudio", dependencies: ["EarlCore"], path: "Sources/EarlAudio"),
+        .target(name: "EarlStages", dependencies: ["EarlCore", "EarlAudio"], path: "Sources/EarlStages"),
+        .target(name: "EarlWhisper", dependencies: ["EarlStages"], path: "Sources/EarlWhisper"),
+        .target(name: "EarlFluid", dependencies: ["EarlStages", .product(name: "FluidAudio", package: "FluidAudio")],
+                path: "Sources/EarlFluid"),
+        .target(name: "EarlLLM", dependencies: ["EarlStages"], path: "Sources/EarlLLM"),
+        .executableTarget(name: "Earl", dependencies: ["EarlCore", "EarlAudio", "EarlStages", "EarlWhisper", "EarlFluid", "EarlLLM",
+                                                       .product(name: "FluidAudio", package: "FluidAudio"),
+                                                       .product(name: "Sparkle", package: "Sparkle")],
                           path: "Sources/Earl",
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .testTarget(name: "EarlTests", dependencies: ["Earl"], path: "Tests/EarlTests",
