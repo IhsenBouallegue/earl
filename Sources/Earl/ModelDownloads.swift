@@ -6,7 +6,7 @@ import Foundation
 /// rows, onboarding and `Engine` all read this one store.
 @MainActor
 final class ModelDownloads: ObservableObject {
-    static let shared = ModelDownloads()
+    static let shared = ModelDownloads(models: [FluidModel.speakers, FluidModel.liveSpeakers, FluidModel.parakeet])
     /// Parakeet Ultra's id: downloading it chooses it, deleting it falls back to Whisper.
     static let parakeetID = "parakeet"
 
@@ -17,7 +17,11 @@ final class ModelDownloads: ObservableObject {
     private let defaults: UserDefaults
     private var tasks: [String: Task<Void, Never>] = [:]
 
-    init(defaults: UserDefaults = Prefs.defaults) { self.defaults = defaults }
+    /// `models`: whose sizes to read now, so a row never shows "Download" for a ready model.
+    init(defaults: UserDefaults = Prefs.defaults, models: [any DownloadableModel] = []) {
+        self.defaults = defaults
+        for model in models { refresh(model) }
+    }
 
     func isBusy(_ id: String) -> Bool { tasks[id] != nil || progress[id] != nil }
 
@@ -32,12 +36,15 @@ final class ModelDownloads: ObservableObject {
             var failure: Error?
             do {
                 try await model.download { p in
-                    Task { @MainActor in if self.tasks[id] != nil, self.progress[id] != nil { self.progress[id] = p } }
+                    Task { @MainActor in
+                        if let task = self.tasks[id], !task.isCancelled, self.progress[id] != nil { self.progress[id] = p }
+                    }
                 }
             } catch {
                 failure = error
             }
-            let cancelled = Task.isCancelled
+            // A download that finished before it saw the cancel counts as done.
+            let cancelled = Task.isCancelled && (failure != nil || !model.isInstalled)
             progress[id] = nil
             tasks[id] = nil
             if cancelled {
@@ -57,9 +64,10 @@ final class ModelDownloads: ObservableObject {
         }
     }
 
+    /// The row stays busy until the download has stopped and cleaned up.
     func cancel(_ id: String) {
-        tasks[id]?.cancel()
-        progress[id] = nil
+        guard let task = tasks[id] else { progress[id] = nil; return }
+        task.cancel()
     }
 
     /// To the Trash. Deleting the chosen transcriber's model goes back to Whisper.

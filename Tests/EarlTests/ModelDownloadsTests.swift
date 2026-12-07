@@ -79,10 +79,35 @@ struct ModelDownloadsTests {
         downloads.download(model)
         for _ in 0..<100 where downloads.progress[model.id] != 0.5 { try? await Task.sleep(for: .milliseconds(10)) }
         downloads.cancel(model.id)
-        #expect(downloads.progress[model.id] == nil)
         for _ in 0..<100 where FileManager.default.fileExists(atPath: model.location.path) { try? await Task.sleep(for: .milliseconds(10)) }
         #expect(!FileManager.default.fileExists(atPath: model.location.path))
         #expect(downloads.errors[model.id] == nil)
         #expect(downloads.installed[model.id] == nil)
+    }
+
+    /// Until the download has stopped, the row keeps its progress (and Cancel),
+    /// so Download never shows while a click on it would do nothing.
+    @Test func cancelKeepsTheRowBusyUntilTheDownloadStops() async {
+        let model = FakeModel(mode: .hang), downloads = ModelDownloads(defaults: Self.defaults())
+        downloads.download(model)
+        for _ in 0..<100 where downloads.progress[model.id] != 0.5 { try? await Task.sleep(for: .milliseconds(10)) }
+        downloads.cancel(model.id)
+        #expect(downloads.progress[model.id] != nil)
+        await Self.settle(downloads, model.id)
+        #expect(downloads.progress[model.id] == nil)
+        #expect(!downloads.isBusy(model.id))
+        var again = model; again.mode = .succeed
+        downloads.download(again)
+        await Self.settle(downloads, model.id)
+        #expect(downloads.installed[model.id] == 4)
+    }
+
+    /// Sizes are known from the start, so a ready model never flashes "Download".
+    @Test func installedModelsAreKnownAtStart() async throws {
+        let model = FakeModel()
+        try await model.download { _ in }
+        let downloads = ModelDownloads(defaults: Self.defaults(), models: [model, FakeModel()])
+        #expect(downloads.installed[model.id] == 4)
+        #expect(downloads.installed.count == 1)
     }
 }

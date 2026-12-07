@@ -94,6 +94,17 @@ enum Steps {
 
     // MARK: - asr
 
+    /// The `mixed` preset's English-only voice (Daniel), scored on their own:
+    /// how much of a speaker who never switches language a recognizer loses.
+    /// nil without that voice.
+    static func englishLost(_ truth: SyntheticTruth, _ segments: [SyntheticScore.Segment]) -> Double? {
+        guard let english = truth.speakers.first(where: { $0.voice == "Daniel" }), truth.preset == "mixed" else { return nil }
+        var only = truth
+        only.utterances = truth.utterances.filter { $0.speaker == english.id }
+        only.overlaps = SyntheticTruth.overlaps(of: only.utterances)
+        return SyntheticScore.score(truth: only, segments: segments).lostShare
+    }
+
     /// The app's pipeline (both tracks, voices on the call track, no echo gate on
     /// synthetic meetings) with each recognizer; the meeting's names as the prompt.
     static func asr(_ o: LabOptions, _ meetings: [LabMeeting]) async throws -> [Scorecard.Row] {
@@ -124,6 +135,8 @@ enum Steps {
                     row.wordsLost = report.lostShare
                     row.lostInOverlaps = report.lostInOverlapShare
                     row.rightSpeaker = report.speakerAccuracy
+                    row.extra["lost elsewhere %"] = 100 * report.lostElsewhereShare
+                    if let english = englishLost(truth, segments(output.turns)) { row.extra["English speaker lost %"] = 100 * english }
                 }
                 print(String(format: "[lab] %@ %@: %.1f s", meeting.name, e.label, wall))
                 rows.append(row)

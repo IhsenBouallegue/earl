@@ -64,25 +64,68 @@ struct Scorecard: Codable {
 }
 
 /// Wall time, CPU time (this process and the helpers it ran, like whisper-cli)
-/// and the peak memory of either, around one run.
+/// and the peak memory of one run: this process's footprint plus its helper
+/// processes', sampled every 50 ms while the run lasts.
 struct Usage {
-    var cpu: Double
-    var peakMB: Double
-
-    static func now() -> Usage {
+    static func cpu() -> Double {
         var me = rusage(), children = rusage()
         getrusage(RUSAGE_SELF, &me)
         getrusage(RUSAGE_CHILDREN, &children)
         func s(_ t: timeval) -> Double { Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000 }
-        return Usage(cpu: s(me.ru_utime) + s(me.ru_stime) + s(children.ru_utime) + s(children.ru_stime),
-                     peakMB: Double(max(me.ru_maxrss, children.ru_maxrss)) / 1_048_576) // bytes on macOS
+        return s(me.ru_utime) + s(me.ru_stime) + s(children.ru_utime) + s(children.ru_stime)
     }
 
-    /// Runs `body`, returning its value and the wall, CPU and peak it took.
+    /// Bytes in use now by this process and its child processes.
+    static func footprint() -> UInt64 {
+        var total = footprint(of: getpid())
+        var pids = [pid_t](repeating: 0, count: 64)
+        let n = pids.withUnsafeMutableBytes { proc_listchildpids(getpid(), $0.baseAddress, Int32($0.count)) }
+        for pid in pids.prefix(Int(max(0, n))) where pid > 0 { total += footprint(of: pid) }
+        return total
+    }
+
+    static func footprint(of pid: pid_t) -> UInt64 {
+        var info = rusage_info_v2()
+        let ok = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
+        }
+        return ok == 0 ? info.ri_phys_footprint : 0
+    }
+
+    /// The highest footprint seen between `start` and `stop`.
+    final class Sampler: @unchecked Sendable {
+        private let lock = NSLock()
+        private var peak: UInt64 = 0
+        private var running = true
+
+        func start() {
+            peak = Usage.footprint()
+            Thread.detachNewThread { [self] in
+                while lock.withLock({ running }) {
+                    let now = Usage.footprint()
+                    lock.withLock { peak = max(peak, now) }
+                    Thread.sleep(forTimeInterval: 0.05)
+                }
+            }
+        }
+
+        func stop() -> Double {
+            let now = Usage.footprint()
+            return lock.withLock {
+                running = false
+                return Double(max(peak, now)) / 1_048_576
+            }
+        }
+    }
+
+    /// Runs `body`, returning its value and the wall, CPU and peak memory it took.
     static func measure<T>(_ body: () async throws -> T) async rethrows -> (T, wall: Double, cpu: Double, peakMB: Double) {
-        let before = now(), started = Date()
-        let value = try await body()
-        let after = now()
-        return (value, Date().timeIntervalSince(started), after.cpu - before.cpu, after.peakMB)
+        let sampler = Sampler()
+        sampler.start()
+        let before = cpu(), started = Date()
+        let value: T
+        do { value = try await body() } catch { _ = sampler.stop(); throw error }
+        let wall = Date().timeIntervalSince(started), used = cpu() - before
+        return (value, wall, used, sampler.stop())
     }
 }
