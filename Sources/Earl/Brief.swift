@@ -225,11 +225,13 @@ extension EarlVoice {
             var f = Date.FormatStyle.dateTime.weekday(.wide)
             f.calendar = calendar
             f.timeZone = calendar.timeZone
+            f.locale = calendar.locale ?? .current
             return date.formatted(f)
         default:
             var f = Date.FormatStyle.dateTime.month(.abbreviated).day()
             f.calendar = calendar
             f.timeZone = calendar.timeZone
+            f.locale = calendar.locale ?? .current // the Mac's region decides "Sep 28" or "28. Sep"
             return date.formatted(f)
         }
     }

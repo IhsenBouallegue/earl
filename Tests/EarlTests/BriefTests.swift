@@ -7,6 +7,7 @@ struct BriefTests {
     private var cal: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "UTC")!
+        c.locale = Locale(identifier: "en_US") // not the Mac's region
         return c
     }
 
@@ -91,6 +92,9 @@ struct BriefTests {
         #expect(EarlVoice.dayPhrase(now.addingTimeInterval(-86_400), now: now, calendar: cal) == "yesterday")
         #expect(EarlVoice.dayPhrase(now.addingTimeInterval(-2 * 86_400), now: now, calendar: cal) == "Tuesday")
         #expect(EarlVoice.dayPhrase(now.addingTimeInterval(-10 * 86_400), now: now, calendar: cal) == "Sep 28")
+        var german = cal
+        german.locale = Locale(identifier: "en_US@rg=dezzzz") // English, region Germany
+        #expect(EarlVoice.dayPhrase(now.addingTimeInterval(-10 * 86_400), now: now, calendar: german) == "28. Sep")
     }
 
     @Test func noMembersIsAFirstTime() {
