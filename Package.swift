@@ -7,7 +7,7 @@ let package = Package(
     dependencies: [
         // R2-2: speaker diarization on the Neural Engine. Pinned exactly; no
         // traits, so the text-normalization engine used only by its TTS isn't linked.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.1", traits: []),
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.3", traits: []),
         // D-4: automatic updates from a signed feed. 2.10 is too new to trust.
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.6"),
     ],

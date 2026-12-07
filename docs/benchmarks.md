@@ -77,8 +77,9 @@ names as the prompt).
   English passage was confirmed translated into German by Whisper. Translation
   is real but rare in these meetings.
 - Parakeet writes German "mhm" on the mic as "Mm-hmm" or "Uh-huh", and
-  transcribes more of the quiet mic, which splits the other side's turns
-  (88 short turns against 28).
+  transcribes the call leaking faintly into the headset mic (about 40 dB
+  under the wearer's voice; Whisper's VAD drops it), which splits the other
+  side's turns (88 short turns against 28).
 
 **Decision: keep Whisper.** Parakeet is 2–5× faster and runs cool on the
 Neural Engine, but it lost more words on English in both `realistic` seeds,
@@ -86,6 +87,53 @@ won only one of two `mixed` seeds, takes no vocabulary prompt (FluidAudio's
 vocabulary boosting needs a separate English CTC model for v3), and turns
 German backchannels into English fillers. No FluidAudio update is needed for
 any of this.
+
+## Parakeet Ultra against Whisper, December 2026
+
+Parakeet Ultra (Moondream's post-trained TDT v3, same 25 languages and
+tokenizer) ships with FluidAudio 0.17.3 as `AsrModelVersion.ultra`: about
+630 MB, int8 encoder, Neural Engine. Measured with `ASREngineEvalTests`,
+engine `ultra`; Whisper through `EARL_EVAL_WHISPER_CLI=vendor/bin/whisper-cli`.
+
+Synthetic, seed 1, 5 min:
+
+| Preset | Engine | Words lost | In overlaps | Right speaker | Time |
+|---|---|---|---|---|---|
+| realistic | Whisper | 3.4 % | 11.1 % | 96.2 % | 35 s |
+| | Parakeet v3 | 5.7 % | 29.3 % | 95.3 % | 15 s |
+| | Ultra | 6.2 % | 34.3 % | 96.2 % | 10 s |
+| mixed | Whisper | 36.2 % | 54.8 % | 94.8 % | 18 s |
+| | Parakeet v3 | 15.3 % | 21.9 % | 95.8 % | 9 s |
+| | Ultra | 13.7 % | 23.3 % | 95.2 % | 9 s |
+
+Whisper's `mixed` loss is mostly one stretch of the call track it skipped.
+
+**Real meetings** (numbers only), the same diarization for both:
+
+| Meeting | Engine | Words | Turns | English sentences | Time |
+|---|---|---|---|---|---|
+| German, 29 min | Whisper | 4144 | 91 | 0 | 67 s |
+| | Ultra | 4226 | 98 | 1 | 45 s |
+| German, 21 min | Whisper | 2649 | 105 | 1 | 40 s |
+| | Ultra | 3171 | 142 | 18 | 33 s |
+| German, in person, 25 min | Whisper | 3568 | 24 | 30 | 84 s |
+| | Ultra | 3866 | 23 | 1 | 22 s |
+| English, 50 min | Whisper | 7551 | 64 | – | 107 s |
+| | Ultra | 7807 | 67 | – | 60 s |
+
+- Whisper translated German into English in the in-person meeting (auto
+  language); Ultra never translated.
+- Ultra's English sentences in German meetings are the call leaking into the
+  headset mic, about 40 dB under the wearer (−66 against −24 dB), made into
+  words. `EARL_EVAL_MIC_GATE=vad+level` (Silero VAD, then dropping regions
+  25 dB under the track's loud speech) takes the 21-min meeting from 18 to 0,
+  and the wearer's own words stay: 8 short Whisper lines unmatched against 7
+  with the raw mic.
+- A silent call track (in person) makes the diarizer throw
+  `noSpeechDetected`; the Parakeet path has to treat that as no voices.
+
+**Decision:** Ultra with the mic gate is a candidate to replace Whisper in
+the app; not switched yet.
 
 ## Real meetings audit (V-1), 34 meetings, 680 min
 

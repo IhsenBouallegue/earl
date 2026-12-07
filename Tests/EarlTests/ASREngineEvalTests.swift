@@ -11,13 +11,15 @@ import Testing
 ///   `EARL_EVAL_PARAKEET` (Parakeet folder, downloaded there if missing):
 ///   every preset in `EARL_EVAL_PRESETS` (default clean,realistic,german,mixed)
 ///   × `EARL_EVAL_SEEDS`, both engines in `EARL_EVAL_ASR_ENGINES`
-///   (default whisper,parakeet), scored by `SyntheticScore`.
+///   (default whisper,parakeet; `ultra` is Parakeet Ultra), scored by
+///   `SyntheticScore`.
 /// - `EARL_EVAL_ASR_FOLDER=<copy>[:<copy>…]` (meeting folder copies under
 ///   `$TMPDIR`): runs Parakeet and Whisper, each with the same diarization,
-///   and writes `transcript-parakeet.json` and `transcript-whisper.json`
-///   there. No names, no notes. `EARL_EVAL_ASR_NO_VOICES=1`: Parakeet only,
+///   and writes `transcript-parakeet.json` (`-ultra.json` with `ultra` in
+///   `EARL_EVAL_ASR_ENGINES`) and `transcript-whisper.json` there. No names, no notes. `EARL_EVAL_ASR_NO_VOICES=1`: Parakeet only,
 ///   no diarization, for a quick look at the language.
 /// - `EARL_EVAL_STRETCH`: see `stretchedWords`.
+/// - `EARL_EVAL_WHISPER_CLI`: whisper-cli to use, e.g. `vendor/bin/whisper-cli`.
 @Suite(.serialized)
 struct ASREngineEvalTests {
     static let env = ProcessInfo.processInfo.environment
@@ -29,6 +31,9 @@ struct ASREngineEvalTests {
     static let seeds = (env["EARL_EVAL_SEEDS"] ?? "1").split(separator: ",").compactMap { UInt64(String($0)) }
     static let engines = (env["EARL_EVAL_ASR_ENGINES"] ?? "whisper,parakeet").split(separator: ",").map(String.init)
     static let minutes = env["EARL_EVAL_MINUTES"].flatMap(Double.init) ?? 5
+    /// `EARL_EVAL_WHISPER_CLI`: the whisper-cli to run (say the one
+    /// tools/build-whisper.sh puts in vendor/bin); otherwise Earl's setting.
+    static let whisperCLI = env["EARL_EVAL_WHISPER_CLI"]
 
     @Test(.enabled(if: enabled)) func syntheticMatrix() async throws {
         try await DiarizationEvalTests.offMain { try await Self.runMatrix() }
@@ -125,11 +130,11 @@ struct ASREngineEvalTests {
         let diarizer = try await DiarizationEvalTests.diarizer()
         let scratch = try DiarizationEvalTests.tempDir()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        var parakeet: ParakeetEngine?
-        if engines.contains("parakeet") {
+        var parakeets: [String: ParakeetEngine] = [:]
+        for engine in engines where engine == "parakeet" || engine == "ultra" {
             let started = Date()
-            parakeet = try await ParakeetEngine.load(from: try #require(parakeetDir))
-            print(String(format: "[asr] parakeet loaded in %.1f s", Date().timeIntervalSince(started)))
+            parakeets[engine] = try await ParakeetEngine.load(from: try #require(parakeetDir), ultra: engine == "ultra")
+            print(String(format: "[asr] %@ loaded in %.1f s", engine, Date().timeIntervalSince(started)))
         }
         var rows: [Row] = []
         for preset in presets {
@@ -138,7 +143,7 @@ struct ASREngineEvalTests {
                 for engine in engines {
                     let started = Date()
                     let turns: [Turn]
-                    if engine == "parakeet", let parakeet {
+                    if let parakeet = parakeets[engine] {
                         turns = try await ParakeetEngine.transcribe(meeting: meeting.folder, engine: parakeet, diarizer: diarizer)
                     } else {
                         turns = try await whisper(meeting, diarizer: diarizer, scratch: scratch)
@@ -191,6 +196,7 @@ struct ASREngineEvalTests {
                                              to: work.appendingPathComponent(name))
         }
         var transcriber = Transcriber()
+        if let cli = whisperCLI { transcriber.whisperPath = cli }
         transcriber.modelPath = DiarizationEvalTests.whisperModel
         transcriber.language = "auto"
         let names = meeting.truth.speakers.map(\.name)
@@ -213,14 +219,18 @@ struct ASREngineEvalTests {
         try ReprocessTool.assertSafe(folder)
         // EARL_EVAL_ASR_NO_VOICES=1: words only, for a quick look at language.
         let diarizer = env["EARL_EVAL_ASR_NO_VOICES"] == "1" ? nil : try await DiarizationEvalTests.diarizer()
-        let engine = try await ParakeetEngine.load(from: try #require(parakeetDir))
+        // `ultra` in EARL_EVAL_ASR_ENGINES runs Parakeet Ultra in place of v3.
+        let name = engines.contains("ultra") ? "ultra" : "parakeet"
+        let engine = try await ParakeetEngine.load(from: try #require(parakeetDir), ultra: name == "ultra")
         let started = Date()
         let turns = try await ParakeetEngine.transcribe(meeting: folder, engine: engine, diarizer: diarizer)
-        print(String(format: "[asr] parakeet + voices on %@: %.1f s, %d turns, %d words", folder.lastPathComponent,
+        print(String(format: "[asr] %@ + voices on %@: %.1f s, %d turns, %d words", name, folder.lastPathComponent,
                      Date().timeIntervalSince(started), turns.count, NotesGate.wordCount(turns)))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted]
-        try encoder.encode(turns).write(to: folder.appendingPathComponent("transcript-parakeet.json"))
+        let gate = ParakeetEngine.micGate.isEmpty ? "" : "-" + ParakeetEngine.micGate.replacingOccurrences(of: "+", with: "-")
+        try encoder.encode(turns).write(to: folder.appendingPathComponent("transcript-\(name)\(gate).json"))
+        guard env["EARL_EVAL_ASR_SKIP_WHISPER"] != "1" else { return }
         guard engines.contains("whisper"), let diarizer else { return }
 
         // Whisper as `AppState.process` runs it on this meeting (the prompt
@@ -230,6 +240,7 @@ struct ASREngineEvalTests {
         let info = try decoder.decode(MeetingInfo.self, from: Data(contentsOf: folder.appendingPathComponent("meeting.json")))
         let terms = WhisperPrompt.attendeeTerms(info.attendees ?? [])
         var transcriber = Transcriber()
+        if let cli = whisperCLI { transcriber.whisperPath = cli }
         transcriber.prompt = WhisperPrompt.build(extraNames: terms)
         transcriber.promptTerms = WhisperPrompt.buildTerms(extraNames: terms)
         transcriber.usedSpeakers = info.usedSpeakers
@@ -247,18 +258,67 @@ struct ASREngineEvalTests {
 struct ParakeetEngine {
     let manager: AsrManager
 
-    static func load(from dir: URL) async throws -> ParakeetEngine {
-        let models = try await AsrModels.downloadAndLoad(to: dir.appendingPathComponent(Repo.parakeetV3.folderName),
-                                                         version: .v3)
+    /// `ultra`: Moondream's post-trained v3 (FluidAudio 0.17.3+), same
+    /// tokenizer and decoding; anything else is v3.
+    static func load(from dir: URL, ultra: Bool = false) async throws -> ParakeetEngine {
+        let repo: Repo = ultra ? .parakeetUltra : .parakeetV3
+        let models = try await AsrModels.downloadAndLoad(to: dir.appendingPathComponent(repo.folderName),
+                                                         version: ultra ? .ultra : .v3)
         return ParakeetEngine(manager: AsrManager(config: .default, models: models))
     }
 
-    func words(_ audio: URL) async throws -> [TimedWord] {
+    /// `EARL_EVAL_MIC_GATE` (`vad`, `level` or `vad+level`): what the mic
+    /// keeps before Parakeet hears it. Whisper runs with Silero VAD; Parakeet
+    /// otherwise gets the raw mic, and on a headset turns the call leaking
+    /// into it, 40 dB under the wearer's voice, into made-up words.
+    static let micGate = ProcessInfo.processInfo.environment["EARL_EVAL_MIC_GATE"] ?? ""
+
+    func words(_ audio: URL, gate: String = "") async throws -> [TimedWord] {
         var state = TdtDecoderState.make(decoderLayers: 2)
-        let result = try await manager.transcribe(audio, decoderState: &state)
+        let result: ASRResult
+        if gate.isEmpty {
+            result = try await manager.transcribe(audio, decoderState: &state)
+        } else {
+            let samples = try await Self.gated(try AudioConverter().resampleAudioFile(audio), gate: gate)
+            result = try await manager.transcribe(samples, decoderState: &state)
+        }
         return buildWordTimings(from: result.tokenTimings ?? []).map {
             TimedWord(text: " " + $0.word, start: $0.startTime, end: $0.endTime)
         }
+    }
+
+    /// Silences what the gate drops, so timings stay those of the track.
+    /// `vad`: Silero's speech regions. `level`: regions (Silero's, or 1 s
+    /// windows without it) more than 25 dB under the track's loud speech
+    /// (its 90th percentile) are dropped.
+    static func gated(_ samples: [Float], gate: String) async throws -> [Float] {
+        let rate = 16000.0
+        var regions: [(start: Int, end: Int)]
+        if gate.contains("vad") {
+            let vad = try await VadManager()
+            regions = try await vad.segmentSpeech(samples).map {
+                (max(0, Int($0.startTime * rate)), min(samples.count, Int($0.endTime * rate)))
+            }
+        } else {
+            regions = stride(from: 0, to: samples.count, by: Int(rate)).map { ($0, min(samples.count, $0 + Int(rate))) }
+        }
+        if gate.contains("level") {
+            func db(_ r: (start: Int, end: Int)) -> Double {
+                guard r.end > r.start else { return -120 }
+                var sum = 0.0
+                for i in r.start..<r.end { sum += Double(samples[i] * samples[i]) }
+                return 10 * log10(max(sum / Double(r.end - r.start), 1e-12))
+            }
+            let levels = regions.map(db)
+            let loud = levels.sorted()[Int(Double(levels.count - 1) * 0.9)]
+            regions = zip(regions, levels).filter { $0.1 > loud - 25 }.map(\.0)
+        }
+        var out = [Float](repeating: 0, count: samples.count)
+        for r in regions where r.end > r.start { out.replaceSubrange(r.start..<r.end, with: samples[r.start..<r.end]) }
+        let kept = regions.reduce(0) { $0 + $1.end - $1.start }
+        print(String(format: "[asr] mic gate %@: kept %.0f of %.0f s in %d regions", gate, Double(kept) / rate,
+                     Double(samples.count) / rate, regions.count))
+        return out
     }
 
     /// Groups words the way `Transcriber.parsePhrases` does: a new phrase
@@ -289,8 +349,11 @@ struct ParakeetEngine {
             let audio = folder.appendingPathComponent("\(track)-16k.wav")
             guard FileManager.default.fileExists(atPath: audio.path) else { continue }
             async let diarized: Earl.Diarization? = speaker == "Them" ? try await diarizer?.run(audio: audio) : nil
-            let phrases = phrases(try await engine.words(audio), speaker: speaker)
-            if let result = try await diarized {
+            let phrases = phrases(try await engine.words(audio, gate: speaker == "Me" ? micGate : ""), speaker: speaker)
+            // A silent call track (an in-person meeting) has no voices to find.
+            let result: Earl.Diarization?
+            do { result = try await diarized } catch OfflineDiarizationError.noSpeechDetected { result = nil }
+            if let result {
                 var trackTurns: [Turn] = []
                 for (turn, voice) in SpeakerAssignment.assign(phrases, to: result) {
                     var turn = turn
