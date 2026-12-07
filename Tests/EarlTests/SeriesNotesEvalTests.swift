@@ -116,7 +116,7 @@ struct SeriesNotesEvalTests {
 
     @Test(.enabled(if: env["EARL_EVAL_SERIES"] != nil, "Set EARL_EVAL_SERIES to evaluate notes with series context"))
     func series() async throws {
-        try await DiarizationEvalTests.offMain { try await Self.run() }
+        try await EvalSupport.offMain { try await Self.run() }
     }
 
     static func run() async throws {

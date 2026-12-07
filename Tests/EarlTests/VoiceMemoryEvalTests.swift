@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlTestKit
 @testable import EarlAudio
 @testable import EarlStages
 @testable import EarlWhisper
@@ -27,7 +28,7 @@ import Testing
 struct VoiceMemoryEvalTests {
     typealias V = SyntheticMeeting.Voice
     static let env = ProcessInfo.processInfo.environment
-    static let enabled = env["EARL_EVAL_VOICES"] != nil && DiarizationEvalTests.modelsDir != nil
+    static let enabled = env["EARL_EVAL_VOICES"] != nil && EvalSupport.modelsDir != nil
     static let seeds = (env["EARL_EVAL_VOICES_SEEDS"] ?? "1,2,3").split(separator: ",").compactMap { UInt64($0) }
     static let minutes = Double(env["EARL_EVAL_VOICES_MINUTES"] ?? "") ?? 4
 
@@ -68,7 +69,7 @@ struct VoiceMemoryEvalTests {
 
     @Test(.enabled(if: enabled, "Set EARL_EVAL_VOICES and EARL_EVAL_MODELS to calibrate voice memory"))
     func calibrate() async throws {
-        try await DiarizationEvalTests.offMain { try await Self.run() }
+        try await EvalSupport.offMain { try await Self.run() }
     }
 
     static func run() async throws {
@@ -93,7 +94,7 @@ struct VoiceMemoryEvalTests {
     // MARK: - Meetings
 
     static func voices(_ kind: Kind, seed: UInt64, in root: URL) async throws -> (found: [Found], seconds: Double) {
-        let name = "\(kind.rawValue)-seed\(seed)-\(DiarizationEvalTests.fmt(minutes))min"
+        let name = "\(kind.rawValue)-seed\(seed)-\(EvalSupport.fmt(minutes))min"
         let folder = root.appendingPathComponent(name, isDirectory: true)
         let json = folder.appendingPathComponent("voices.json")
         if let data = try? Data(contentsOf: json), let cached = try? JSONDecoder().decode([Found].self, from: data) {
@@ -103,7 +104,7 @@ struct VoiceMemoryEvalTests {
         let offset: UInt64 = [.enroll: 0, .later: 100, .shifted: 200, .strangers: 300][kind]!
         let meeting = try SyntheticMeeting.make(preset: .realistic, seed: seed + offset, minutes: minutes,
                                                 remote: remote(kind, seed: seed), in: folder)
-        let diarizer = try await DiarizationEvalTests.diarizer()
+        let diarizer = try await EvalSupport.diarizer()
         let t0 = Date()
         let d = try await diarizer.run(audio: meeting.system)
         let seconds = Date().timeIntervalSince(t0)
@@ -225,8 +226,8 @@ struct VoiceMemoryEvalTests {
         var right = 0, eligible = 0, wrong = 0, named = 0, strangersNamed = 0, strangers = 0
         var byKind: [String: String] = [:]
         var line: String {
-            "true \(DiarizationEvalTests.pct(right, eligible)) (\(right)/\(eligible)), "
-                + "false \(DiarizationEvalTests.pct(wrong, named)) (\(wrong)/\(named)), strangers named \(strangersNamed)/\(strangers)"
+            "true \(EvalSupport.pct(right, eligible)) (\(right)/\(eligible)), "
+                + "false \(EvalSupport.pct(wrong, named)) (\(wrong)/\(named)), strangers named \(strangersNamed)/\(strangers)"
         }
     }
 
@@ -272,7 +273,7 @@ struct VoiceMemoryEvalTests {
         return "n \(s.count), min \(q(0)) p5 \(q(0.05)) median \(q(0.5)) p95 \(q(0.95)) max \(q(1))"
     }
 
-    static func fmt(_ x: Double) -> String { DiarizationEvalTests.fmt(x) }
+    static func fmt(_ x: Double) -> String { EvalSupport.fmt(x) }
 }
 
 extension VoiceMemoryEvalTests.Outcome {

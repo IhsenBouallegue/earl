@@ -32,7 +32,7 @@ package struct PyannoteSeparator: SpeakerSeparator {
     package var isReady: Bool { isInstalled }
     package func separate(_ audio: URL) async throws -> Diarization { try await run(audio: audio) }
 
-    /// FluidAudio's pyannote defaults, tuned on tools/eval-diarization.sh: a
+    /// FluidAudio's pyannote defaults, tuned on the speaker evaluation (tools/lab.sh speakers): a
     /// window every second instead of every two, and voice prints from speech
     /// as short as 0.4 s, so one- or two-second replies get their own speaker
     /// instead of being absorbed by a neighbour (≈90 % → 96 % of words right,

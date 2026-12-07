@@ -135,8 +135,8 @@ Remembered voices are stored in `~/Library/Application Support/Earl/voices.json`
 ./build.sh                      # build, sign and install ~/Applications/Earl.app
 ./test.sh                       # unit tests (works with only the Command Line Tools)
 tools/make-test-meeting.sh hard /tmp/call --seed 1   # synthetic meeting with a known answer
-tools/eval-diarization.sh       # speaker separation evaluation (slow)
-tools/eval-echo.sh              # echo cleanup evaluation (slow)
+tools/lab.sh asr whisper,ultra  # the bench: engines side by side on the same meetings (slow)
+tools/lab.sh speakers pyannote  # speaker separation; also: echo echo
 ```
 
 - `CLAUDE.md` has the rules for examples and what goes in the public repo.

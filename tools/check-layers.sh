@@ -7,7 +7,7 @@
 # each hit and exits 1.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LOWER=(EarlCore EarlAudio EarlStages EarlWhisper EarlFluid EarlLLM EarlTestKit)
+LOWER=(EarlCore EarlAudio EarlStages EarlWhisper EarlFluid EarlLLM EarlTestKit EarlLab)
 dirs=()
 for m in "${LOWER[@]}"; do [[ -d "$ROOT/Sources/$m" ]] && dirs+=("$ROOT/Sources/$m"); done
 [[ ${#dirs[@]} -gt 0 ]] || exit 0

@@ -1,83 +1,124 @@
 import Accelerate
 import CryptoKit
 import Foundation
-@testable import Earl
-@testable import EarlCore
-@testable import EarlAudio
-@testable import EarlStages
-@testable import EarlWhisper
-@testable import EarlFluid
-@testable import EarlLLM
+import EarlCore
+import EarlAudio
+import EarlStages
 
 /// The answer key of a synthetic meeting, saved as `truth.json` (T-1).
-struct SyntheticTruth: Codable, Equatable {
-    struct Speaker: Codable, Equatable {
-        var id: String
-        var voice: String
-        var name: String
+package struct SyntheticTruth: Codable, Equatable {
+    package struct Speaker: Codable, Equatable {
+        package var id: String
+        package var voice: String
+        package var name: String
         /// "Them" or "Me".
-        var track: String
-        var gainDb: Double
+        package var track: String
+        package var gainDb: Double
         /// `say -r` words per minute before per-line variation.
-        var rate: Int
+        package var rate: Int
+
+        package init(id: String, voice: String, name: String, track: String, gainDb: Double, rate: Int) {
+            self.id = id
+            self.voice = voice
+            self.name = name
+            self.track = track
+            self.gainDb = gainDb
+            self.rate = rate
+        }
     }
 
-    enum Kind: String, Codable { case turn, interjection, crosstalk }
+    package enum Kind: String, Codable { case turn, interjection, crosstalk }
 
-    struct Utterance: Codable, Equatable {
-        var speaker: String
-        var track: String
-        var start: Double
-        var end: Double
-        var text: String
-        var kind: Kind
+    package struct Utterance: Codable, Equatable {
+        package var speaker: String
+        package var track: String
+        package var start: Double
+        package var end: Double
+        package var text: String
+        package var kind: Kind
+
+        package init(speaker: String, track: String, start: Double, end: Double, text: String, kind: Kind) {
+            self.speaker = speaker
+            self.track = track
+            self.start = start
+            self.end = end
+            self.text = text
+            self.kind = kind
+        }
     }
 
-    struct Overlap: Codable, Equatable {
-        var start: Double
-        var end: Double
-        var speakers: [String]
+    package struct Overlap: Codable, Equatable {
+        package var start: Double
+        package var end: Double
+        package var speakers: [String]
+
+        package init(start: Double, end: Double, speakers: [String]) {
+            self.start = start
+            self.end = end
+            self.speakers = speakers
+        }
     }
 
-    struct Echo: Codable, Equatable {
-        var start: Double
-        var end: Double
-        var delayMs: Double
-        var gainDb: Double
+    package struct Echo: Codable, Equatable {
+        package var start: Double
+        package var end: Double
+        package var delayMs: Double
+        package var gainDb: Double
+
+        package init(start: Double, end: Double, delayMs: Double, gainDb: Double) {
+            self.start = start
+            self.end = end
+            self.delayMs = delayMs
+            self.gainDb = gainDb
+        }
     }
 
-    struct Degradations: Codable, Equatable {
-        var codec: String?
-        var bitrate: Int?
+    package struct Degradations: Codable, Equatable {
+        package var codec: String?
+        package var bitrate: Int?
         /// Delay the codec added, measured and already removed from the audio.
-        var codecDelayMs: Double?
-        var snrDb: Double?
-        var packetLoss: Double?
-        var bandLimitHz: Double?
-        var compressor: Bool?
-        var farSpeaker: String?
-        var keyboard: Bool?
-        var fanHum: Bool?
-        var echo: Bool?
+        package var codecDelayMs: Double?
+        package var snrDb: Double?
+        package var packetLoss: Double?
+        package var bandLimitHz: Double?
+        package var compressor: Bool?
+        package var farSpeaker: String?
+        package var keyboard: Bool?
+        package var fanHum: Bool?
+        package var echo: Bool?
+
+        package init(codec: String? = nil, bitrate: Int? = nil, codecDelayMs: Double? = nil, snrDb: Double? = nil, packetLoss: Double? = nil, bandLimitHz: Double? = nil, compressor: Bool? = nil, farSpeaker: String? = nil, keyboard: Bool? = nil, fanHum: Bool? = nil, echo: Bool? = nil) {
+            self.codec = codec
+            self.bitrate = bitrate
+            self.codecDelayMs = codecDelayMs
+            self.snrDb = snrDb
+            self.packetLoss = packetLoss
+            self.bandLimitHz = bandLimitHz
+            self.compressor = compressor
+            self.farSpeaker = farSpeaker
+            self.keyboard = keyboard
+            self.fanHum = fanHum
+            self.echo = echo
+        }
     }
 
-    var preset: String
-    var seed: UInt64
-    var duration: Double
-    var speakers: [Speaker]
-    var utterances: [Utterance]
-    var overlaps: [Overlap]
-    var echo: [Echo]
-    var degradations: Degradations
+    package var preset: String
+    package var seed: UInt64
+    package var duration: Double
+    package var speakers: [Speaker]
+    package var utterances: [Utterance]
+    package var overlaps: [Overlap]
+    package var echo: [Echo]
+    package var degradations: Degradations
 
-    static func load(_ url: URL) throws -> SyntheticTruth {
+    package static func load(_ url: URL) throws -> SyntheticTruth {
         try JSONDecoder().decode(SyntheticTruth.self, from: Data(contentsOf: url))
     }
 
-    func speaker(_ id: String) -> Speaker? { speakers.first { $0.id == id } }
+    package func speaker(_ id: String) -> Speaker? { speakers.first { $0.id == id } }
 
     /// Where two or more people talk at once, merged by speaker set.
-    static func overlaps(of utterances: [Utterance]) -> [Overlap] {
+    package static func overlaps(of utterances: [Utterance]) -> [Overlap] {
         var edges = Set<Double>()
         for u in utterances { edges.insert(u.start); edges.insert(u.end) }
         let times = edges.sorted()
@@ -95,35 +136,46 @@ struct SyntheticTruth: Codable, Equatable {
         }
         return out.filter { $0.end - $0.start >= 0.02 }
     }
+
+    package init(preset: String, seed: UInt64, duration: Double, speakers: [Speaker], utterances: [Utterance], overlaps: [Overlap], echo: [Echo], degradations: Degradations) {
+        self.preset = preset
+        self.seed = seed
+        self.duration = duration
+        self.speakers = speakers
+        self.utterances = utterances
+        self.overlaps = overlaps
+        self.echo = echo
+        self.degradations = degradations
+    }
 }
 
 /// Builds hard, artificial meetings with a precise answer key (T-1):
 /// crosstalk, interjections, the call codec, noise, reverb, packet loss,
 /// similar voices and echo. Evaluations call `make(preset:seed:in:)`;
 /// `tools/make-test-meeting.sh` writes one to a folder for listening.
-struct SyntheticMeeting {
-    enum Preset: String, CaseIterable {
+package struct SyntheticMeeting {
+    package enum Preset: String, CaseIterable {
         case clean, realistic, hard, speakers, german, backchannel, mixed
     }
 
-    let folder: URL
-    let truth: SyntheticTruth
-    var system: URL { folder.appendingPathComponent("system-16k.wav") }
-    var mic: URL { folder.appendingPathComponent("mic-16k.wav") }
-    var mix: URL { folder.appendingPathComponent("mix.wav") }
-    var truthURL: URL { folder.appendingPathComponent("truth.json") }
+    package let folder: URL
+    package let truth: SyntheticTruth
+    package var system: URL { folder.appendingPathComponent("system-16k.wav") }
+    package var mic: URL { folder.appendingPathComponent("mic-16k.wav") }
+    package var mix: URL { folder.appendingPathComponent("mix.wav") }
+    package var truthURL: URL { folder.appendingPathComponent("truth.json") }
 
     /// Writes `system-16k.wav`, `mic-16k.wav`, `mix.wav`, `truth.json` and
     /// `README.txt` into `folder`. Same preset, seed and length give the same files.
     @discardableResult
-    static func make(preset: Preset, seed: UInt64 = 1, minutes: Double = 5, in folder: URL) throws -> SyntheticMeeting {
+    package static func make(preset: Preset, seed: UInt64 = 1, minutes: Double = 5, in folder: URL) throws -> SyntheticMeeting {
         try make(preset: preset, seed: seed, minutes: minutes, remote: nil, in: folder)
     }
 
     /// The same, with the remote people pinned instead of the preset's. The
     /// preset picks voices, not the seed, so this is how a voice meets
     /// different people (or no one it knows) in a later meeting (R3-3).
-    static func make(preset: Preset, seed: UInt64, minutes: Double, remote: [Voice]?,
+    package static func make(preset: Preset, seed: UInt64, minutes: Double, remote: [Voice]?,
                      in folder: URL) throws -> SyntheticMeeting {
         var config = Config(preset)
         if let remote { config.remote = remote }
@@ -133,53 +185,53 @@ struct SyntheticMeeting {
 
     // MARK: - Presets
 
-    struct Voice {
-        var voice: String
-        var name: String
+    package struct Voice {
+        package var voice: String
+        package var name: String
         /// R3-3: the same voice made higher or lower (1.05 = 5 % higher), tempo kept.
-        var pitch = 1.0
+        package var pitch = 1.0
         /// R3-3: the same voice faster or slower than its seeded rate.
-        var rateScale = 1.0
+        package var rateScale = 1.0
     }
 
-    struct Config {
-        var preset: Preset
-        var remote: [Voice]
-        var me: Voice
-        var pool: SyntheticScript.Pool
-        var pause: ClosedRange<Double> = 0.3...1.0
-        var overlapChance = 0.0
-        var overlap: ClosedRange<Double> = 0.2...1.0
-        var interjections: ClosedRange<Int> = 0...0
-        var crosstalk = 0
-        var levelSpreadDb = 0.0
-        var snrDb: Double?
-        var micSnrDb: Double?
-        var bitrate: Int?
-        var bandLimitHz: Double?
-        var compressor = false
+    package struct Config {
+        package var preset: Preset
+        package var remote: [Voice]
+        package var me: Voice
+        package var pool: SyntheticScript.Pool
+        package var pause: ClosedRange<Double> = 0.3...1.0
+        package var overlapChance = 0.0
+        package var overlap: ClosedRange<Double> = 0.2...1.0
+        package var interjections: ClosedRange<Int> = 0...0
+        package var crosstalk = 0
+        package var levelSpreadDb = 0.0
+        package var snrDb: Double?
+        package var micSnrDb: Double?
+        package var bitrate: Int?
+        package var bandLimitHz: Double?
+        package var compressor = false
         /// Index into `remote` of the quiet, far-away speaker.
-        var farSpeaker: Int?
-        var keyboard = false
-        var fanHum = false
-        var packetLoss: ClosedRange<Double>?
+        package var farSpeaker: Int?
+        package var keyboard = false
+        package var fanHum = false
+        package var packetLoss: ClosedRange<Double>?
         /// Per-line `say -r` variation, as a fraction of the voice's rate.
-        var rateJitter = 0.0
-        var echo = false
-        var doubleTalk = false
+        package var rateJitter = 0.0
+        package var echo = false
+        package var doubleTalk = false
         /// A quiet extra remote participant who takes no part in the script and
         /// only says short things ("mhm", "genau", "kannst du das sehen?"), so
         /// the speaker model only gets short clips of them.
-        var backchannel: Voice?
-        var backchannelGainDb = -8.0
+        package var backchannel: Voice?
+        package var backchannelGainDb = -8.0
         /// Said over other people's lines, and as short turns of their own.
-        var backchannelLines: [String] = []
-        var backchannelTurns: [String] = []
+        package var backchannelLines: [String] = []
+        package var backchannelTurns: [String] = []
         /// V-1: index into `remote` of a person who speaks only English in
         /// an otherwise German meeting (the case where whisper translated).
-        var englishSpeaker: Int?
+        package var englishSpeaker: Int?
 
-        init(_ preset: Preset) {
+        package init(_ preset: Preset) {
             self.preset = preset
             let rishi = Voice(voice: "Rishi", name: "Alex")
             switch preset {
@@ -262,29 +314,35 @@ struct SyntheticMeeting {
     // MARK: - Building
 
     private struct Clip {
-        var speaker: Int
-        var text: String
-        var kind: SyntheticTruth.Kind
-        var rate: Int
-        var audio: [Float] = []
-        var duration: Double { SynthDSP.seconds(audio.count) }
+        package var speaker: Int
+        package var text: String
+        package var kind: SyntheticTruth.Kind
+        package var rate: Int
+        package var audio: [Float] = []
+        package var duration: Double { SynthDSP.seconds(audio.count) }
     }
 
-    struct Placement: Equatable {
-        var clip: Int
-        var start: Double
-        var end: Double
+    package struct Placement: Equatable {
+        package var clip: Int
+        package var start: Double
+        package var end: Double
+
+        package init(clip: Int, start: Double, end: Double) {
+            self.clip = clip
+            self.start = start
+            self.end = end
+        }
     }
 
     private struct Builder {
-        let config: Config
-        let seed: UInt64
-        let minutes: Double
-        let folder: URL
-        var rng: SeededRNG
-        var notes: [String] = []
+        package let config: Config
+        package let seed: UInt64
+        package let minutes: Double
+        package let folder: URL
+        package var rng: SeededRNG
+        package var notes: [String] = []
 
-        init(config: Config, seed: UInt64, minutes: Double, folder: URL) {
+        package init(config: Config, seed: UInt64, minutes: Double, folder: URL) {
             self.config = config
             self.seed = seed
             self.minutes = minutes
@@ -295,13 +353,13 @@ struct SyntheticMeeting {
             rng = SeededRNG(seed: h)
         }
 
-        var participants: [Voice] { config.remote + (config.backchannel.map { [$0] } ?? []) + [config.me] }
-        var meIndex: Int { participants.count - 1 }
+        package var participants: [Voice] { config.remote + (config.backchannel.map { [$0] } ?? []) + [config.me] }
+        package var meIndex: Int { participants.count - 1 }
         /// The quiet participant, if any: right after the remote people.
-        var backchannelIndex: Int? { config.backchannel == nil ? nil : config.remote.count }
-        func isRemote(_ s: Int) -> Bool { s < meIndex }
+        package var backchannelIndex: Int? { config.backchannel == nil ? nil : config.remote.count }
+        package func isRemote(_ s: Int) -> Bool { s < meIndex }
 
-        mutating func build() throws -> SyntheticMeeting {
+        package mutating func build() throws -> SyntheticMeeting {
             let fm = FileManager.default
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             let work = fm.temporaryDirectory.appendingPathComponent("earl-synth-\(UUID().uuidString)")
@@ -559,13 +617,13 @@ struct SyntheticMeeting {
             return meeting
         }
 
-        mutating func rate(_ base: Int) -> Int {
+        package mutating func rate(_ base: Int) -> Int {
             guard config.rateJitter > 0 else { return base }
             return Int((Double(base) * (1 + rng.uniform(-config.rateJitter, config.rateJitter))).rounded())
         }
 
         /// Picks `count` items spread evenly over `items`.
-        mutating func pickSpread(_ items: [Int], count: Int) -> [Int] {
+        package mutating func pickSpread(_ items: [Int], count: Int) -> [Int] {
             guard count > 0, !items.isEmpty else { return [] }
             let n = min(count, items.count)
             return (0..<n).map { k in
@@ -579,7 +637,7 @@ struct SyntheticMeeting {
         /// Renders each clip with `say`, in parallel, through a cache in the temp
         /// folder (`say` is the slow part). Silence around the words is trimmed so
         /// the truth times are where the voice is.
-        func render(_ clips: inout [Clip]) throws {
+        package func render(_ clips: inout [Clip]) throws {
             let cache = FileManager.default.temporaryDirectory.appendingPathComponent("earl-synth-say-cache")
             try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
             let jobs = clips.map { c -> (voice: String, rate: Int, text: String, pitch: Double) in
@@ -623,7 +681,7 @@ struct SyntheticMeeting {
         /// Places turns one after another with pauses, some overlapping at the
         /// turn change, crosstalk over the end of its host turn, and
         /// interjections inside long turns.
-        mutating func layout(clips: [Clip], turnCount: Int, crosstalk: [Int: Int], interjections: [Int: Int]) -> [Placement] {
+        package mutating func layout(clips: [Clip], turnCount: Int, crosstalk: [Int: Int], interjections: [Int: Int]) -> [Placement] {
             var out: [Placement] = []
             var cursor = 1.0        // end of the floor so far
             var prevStart = 0.0
@@ -670,7 +728,7 @@ struct SyntheticMeeting {
 
         // MARK: Answer key
 
-        func truth(clips: [Clip], placements: [Placement], rates: [Int], gains: [Double], total: Int,
+        package func truth(clips: [Clip], placements: [Placement], rates: [Int], gains: [Double], total: Int,
                    echoes: [SyntheticTruth.Echo], degradations: SyntheticTruth.Degradations) -> SyntheticTruth {
             func r3(_ x: Double) -> Double { (x * 1000).rounded() / 1000 }
             let speakers = participants.enumerated().map { i, v in
@@ -692,7 +750,7 @@ struct SyntheticMeeting {
                                   degradations: degradations)
         }
 
-        func readme(_ truth: SyntheticTruth, finalRMS: Double) -> String {
+        package func readme(_ truth: SyntheticTruth, finalRMS: Double) -> String {
             let kinds = Dictionary(grouping: truth.utterances, by: \.kind).mapValues(\.count)
             var s = """
             Synthetic Earl meeting (T-1)
@@ -729,12 +787,17 @@ struct SyntheticMeeting {
     }
 
     private final class RenderResults: @unchecked Sendable {
-        let lock = NSLock()
-        var audio: [[Float]?]
-        var failure: Error?
-        init(count: Int) { audio = Array(repeating: nil, count: count) }
+        package let lock = NSLock()
+        package var audio: [[Float]?]
+        package var failure: Error?
+        package init(count: Int) { audio = Array(repeating: nil, count: count) }
     }
 
     /// Speaker ids: A, B, C, ... in the order of `truth.speakers`.
-    static func id(_ index: Int) -> String { String(UnicodeScalar(UInt8(65 + index))) }
+    package static func id(_ index: Int) -> String { String(UnicodeScalar(UInt8(65 + index))) }
+
+    package init(folder: URL, truth: SyntheticTruth) {
+        self.folder = folder
+        self.truth = truth
+    }
 }

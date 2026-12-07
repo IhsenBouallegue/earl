@@ -28,12 +28,19 @@ let package = Package(
                                                        .product(name: "Sparkle", package: "Sparkle")],
                           path: "Sources/Earl",
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
+        // E-1: synthetic meetings and their scoring, for the tests and the bench.
+        .target(name: "EarlTestKit", dependencies: ["EarlCore", "EarlAudio", "EarlStages"], path: "Sources/EarlTestKit"),
+        // E-1: the bench (tools/lab.sh): engines side by side on the same meetings.
+        .executableTarget(name: "earl-lab", dependencies: ["EarlTestKit", "EarlCore", "EarlAudio", "EarlStages", "EarlWhisper",
+                                                           "EarlFluid", .product(name: "FluidAudio", package: "FluidAudio")],
+                          path: "Sources/EarlLab"),
+        .testTarget(name: "EarlLabTests", dependencies: ["earl-lab"], path: "Tests/EarlLabTests"),
         .testTarget(name: "EarlStagesTests", dependencies: ["EarlStages"], path: "Tests/EarlStagesTests"),
         .testTarget(name: "EarlWhisperTests", dependencies: ["EarlWhisper"], path: "Tests/EarlWhisperTests"),
         .testTarget(name: "EarlLLMTests", dependencies: ["EarlLLM"], path: "Tests/EarlLLMTests"),
         .testTarget(name: "EarlAudioTests", dependencies: ["EarlAudio"], path: "Tests/EarlAudioTests"),
         .testTarget(name: "EarlCoreTests", dependencies: ["EarlCore"], path: "Tests/EarlCoreTests"),
-        .testTarget(name: "EarlTests", dependencies: ["Earl"], path: "Tests/EarlTests",
+        .testTarget(name: "EarlTests", dependencies: ["Earl", "EarlTestKit"], path: "Tests/EarlTests",
                     resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v5]

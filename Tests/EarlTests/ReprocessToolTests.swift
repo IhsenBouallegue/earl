@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlTestKit
 @testable import EarlAudio
 @testable import EarlStages
 @testable import EarlWhisper
@@ -56,7 +57,7 @@ struct ReprocessTool {
     }
 
     @Test(.enabled(if: folder != nil)) func run() async throws {
-        try await DiarizationEvalTests.offMain { try await Self.process() }
+        try await EvalSupport.offMain { try await Self.process() }
     }
 
     static func process() async throws {
@@ -250,16 +251,6 @@ struct ReprocessTool {
     static var userName: String? { env["EARL_REPROCESS_USER"].flatMap { $0.isEmpty ? nil : $0 } ?? Prefs.userName }
 
     static func assertSafe(_ folder: URL) throws {
-        let path = folder.standardizedFileURL.path
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let meetingsRoot = home + "/Meetings"
-        guard path != meetingsRoot, !path.hasPrefix(meetingsRoot + "/") else {
-            throw PipelineError.message("Refusing to reprocess anything under ~/Meetings.")
-        }
-        let tmp = URL(fileURLWithPath: env["TMPDIR"] ?? "/tmp").standardizedFileURL.path
-        let allowed = [tmp, "/tmp"]
-        guard allowed.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else {
-            throw PipelineError.message("reprocess.sh only runs on a copy under $TMPDIR or /tmp (got \(path)).")
-        }
+        try SafeCopy.check(folder, tmp: env["TMPDIR"] ?? "/tmp")
     }
 }

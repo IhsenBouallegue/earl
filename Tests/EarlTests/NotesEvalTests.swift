@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlTestKit
 @testable import EarlAudio
 @testable import EarlStages
 @testable import EarlWhisper
@@ -208,7 +209,7 @@ struct NotesEvalTests {
                 byDirection[d].map { "\(d.rawValue) \($0.right)/\($0.found) of \($0.expected)" }
             }.joined(separator: "; ")
             let speed = tokensPerSecond.isEmpty ? "–" : String(format: "%.0f", tokensPerSecond.reduce(0, +) / Double(tokensPerSecond.count))
-            return "owner \(DiarizationEvalTests.pct(rightOwner, found)), recall \(DiarizationEvalTests.pct(found, expected)), "
+            return "owner \(EvalSupport.pct(rightOwner, found)), recall \(EvalSupport.pct(found, expected)), "
                 + "extra \(extra), language \(languageRight)/\(runs), \(String(format: "%.0f", seconds / Double(max(1, runs)))) s per run, "
                 + "\(speed) tok/s, thinking \(thinkingChars / max(1, runs)) chars per run · \(dirs)"
         }
@@ -267,7 +268,7 @@ struct NotesEvalTests {
 
     @Test(.enabled(if: enabled, "Set EARL_EVAL_NOTES to evaluate the notes"))
     func notes() async throws {
-        try await DiarizationEvalTests.offMain { try await Self.run() }
+        try await EvalSupport.offMain { try await Self.run() }
     }
 
     static func run() async throws {

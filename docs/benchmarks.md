@@ -33,9 +33,10 @@ Parakeet TDT 0.6B v3 ships with FluidAudio 0.17.1: 25 European languages,
 language found on its own (no prompt, no language setting; an optional
 `Language` hint only filters the script), word timings from its tokens, on
 the Neural Engine. 476 MB download (int8 encoder), against 1.6 GB for Whisper
-large-v3-turbo. Measured with `ASREngineEvalTests` (`EARL_EVAL_ASR=1`): both
-tracks, the call track diarized, Whisper as Earl runs it (auto language,
-names as the prompt).
+large-v3-turbo. Measured with `ASREngineEvalTests` (since E-1:
+`tools/lab.sh asr whisper,parakeet --param mic-gate=none`): both tracks, the
+call track diarized, Whisper as Earl runs it (auto language, names as the
+prompt).
 
 | Preset, seed | Engine | Words lost | In overlaps | Right speaker | Time, both tracks + voices |
 |---|---|---|---|---|---|
@@ -92,8 +93,9 @@ any of this.
 
 Parakeet Ultra (Moondream's post-trained TDT v3, same 25 languages and
 tokenizer) ships with FluidAudio 0.17.3 as `AsrModelVersion.ultra`: about
-630 MB, int8 encoder, Neural Engine. Measured with `ASREngineEvalTests`,
-engine `ultra`; Whisper through `EARL_EVAL_WHISPER_CLI=vendor/bin/whisper-cli`.
+630 MB, int8 encoder, Neural Engine. Measured with
+`tools/lab.sh asr whisper,ultra --presets realistic,mixed --param mic-gate=none`
+(vendor/bin's whisper-cli); the bench reproduces this table to the tenth.
 
 Synthetic, seed 1, 5 min:
 
@@ -125,7 +127,7 @@ Whisper's `mixed` loss is mostly one stretch of the call track it skipped.
   language); Ultra never translated.
 - Ultra's English sentences in German meetings are the call leaking into the
   headset mic, about 40 dB under the wearer (−66 against −24 dB), made into
-  words. `EARL_EVAL_MIC_GATE=vad+level` (Silero VAD, then dropping regions
+  words. `--param mic-gate=vad+level` (Silero VAD, then dropping regions
   25 dB under the track's loud speech) takes the 21-min meeting from 18 to 0,
   and the wearer's own words stay: 8 short Whisper lines unmatched against 7
   with the raw mic.
@@ -161,6 +163,9 @@ since the Q-1 to Q-3 changes are counted apart where it matters.
   between two turns of the same other voice within 1 s.
 
 ## Speaker separation (R2-2, FluidAudio 0.17.1)
+
+Measured with `tools/lab.sh speakers pyannote --presets clean,realistic,german,hard --seeds 1,…,9`
+(pyannote's knobs as `--param threshold=…`, `fa`, `fb`, `minon`, …).
 
 Words attributed to the right speaker, 9 seeds × 5 min:
 
@@ -233,6 +238,9 @@ Right face while exactly one remote person talks:
 - Sortformer tracks at most 4 voices.
 
 ## Echo cleanup (R2-4), `speakers` preset, 3 seeds, 726 own words
+
+Measured with `tools/lab.sh echo echo --presets speakers --seeds 1,2,3` (the
+old text filter's column comes from the harness before E-1).
 
 | Method | Echo words on "Me" | Own words lost |
 |---|---|---|

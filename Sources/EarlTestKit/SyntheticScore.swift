@@ -1,11 +1,7 @@
 import Foundation
-@testable import Earl
-@testable import EarlCore
-@testable import EarlAudio
-@testable import EarlStages
-@testable import EarlWhisper
-@testable import EarlFluid
-@testable import EarlLLM
+import EarlCore
+import EarlAudio
+import EarlStages
 
 /// Scores a transcript against a synthetic meeting's `truth.json` (T-1), so
 /// every evaluation measures the same things the same way.
@@ -15,54 +11,62 @@ import Foundation
 /// same track near its time, each transcript word used once. Aligning per
 /// utterance rather than over the whole track keeps overlapping speech and
 /// interjections from breaking the alignment of the line they overlap.
-struct SyntheticScore {
+package struct SyntheticScore {
     /// One piece of transcript. `track` is "Them" or "Me"; `speaker` is the
     /// label the system gave it, e.g. "Them" without separation or "S2" with it.
-    struct Segment {
-        var start: Double
-        var end: Double
-        var track: String
-        var speaker: String
-        var text: String
+    package struct Segment {
+        package var start: Double
+        package var end: Double
+        package var track: String
+        package var speaker: String
+        package var text: String
+
+        package init(start: Double, end: Double, track: String, speaker: String, text: String) {
+            self.start = start
+            self.end = end
+            self.track = track
+            self.speaker = speaker
+            self.text = text
+        }
     }
 
-    struct Report: CustomStringConvertible {
-        var truthWords = 0
-        var matchedWords = 0
+    package struct Report: CustomStringConvertible {
+        package var truthWords = 0
+        package var matchedWords = 0
         /// Matched words whose found speaker maps to the true speaker.
-        var correctSpeakerWords = 0
-        var lostInCrosstalk = 0, wordsInCrosstalk = 0
-        var lostInOverlap = 0, wordsInOverlap = 0
-        var lostElsewhere = 0, wordsElsewhere = 0
-        var interjections = 0
-        var interjectionsRightSpeaker = 0
-        var interjectionsWrongSpeaker = 0
-        var interjectionsLost = 0
+        package var correctSpeakerWords = 0
+        package var lostInCrosstalk = 0, wordsInCrosstalk = 0
+        package var lostInOverlap = 0, wordsInOverlap = 0
+        package var lostElsewhere = 0, wordsElsewhere = 0
+        package var interjections = 0
+        package var interjectionsRightSpeaker = 0
+        package var interjectionsWrongSpeaker = 0
+        package var interjectionsLost = 0
         /// Words of the call that show up on the "Me" track (only with echo).
-        var echoWordsAsMe = 0
+        package var echoWordsAsMe = 0
         /// Transcript words that match nothing in the truth.
-        var extraWords = 0
+        package var extraWords = 0
         /// Utterances that lost words, with the lost words in [brackets], for reading.
-        var lostExamples: [String] = []
+        package var lostExamples: [String] = []
         /// Lost words per track ("Them", "Me").
-        var lostByTrack: [String: Int] = [:]
+        package var lostByTrack: [String: Int] = [:]
         /// Found speaker label -> the true speaker id it covers most.
-        var mapping: [String: String] = [:]
+        package var mapping: [String: String] = [:]
         /// True speaker id -> found label ("Them/S2") -> matched words, to see
         /// which voices were merged or split.
-        var confusion: [String: [String: Int]] = [:]
+        package var confusion: [String: [String: Int]] = [:]
 
-        var lostWords: Int { truthWords - matchedWords }
-        func lostWords(track: String) -> Int { lostByTrack[track] ?? 0 }
-        var lostShare: Double { share(lostWords, truthWords) }
-        var speakerAccuracy: Double { share(correctSpeakerWords, matchedWords) }
-        var lostInCrosstalkShare: Double { share(lostInCrosstalk, wordsInCrosstalk) }
-        var lostInOverlapShare: Double { share(lostInOverlap, wordsInOverlap) }
-        var lostElsewhereShare: Double { share(lostElsewhere, wordsElsewhere) }
+        package var lostWords: Int { truthWords - matchedWords }
+        package func lostWords(track: String) -> Int { lostByTrack[track] ?? 0 }
+        package var lostShare: Double { share(lostWords, truthWords) }
+        package var speakerAccuracy: Double { share(correctSpeakerWords, matchedWords) }
+        package var lostInCrosstalkShare: Double { share(lostInCrosstalk, wordsInCrosstalk) }
+        package var lostInOverlapShare: Double { share(lostInOverlap, wordsInOverlap) }
+        package var lostElsewhereShare: Double { share(lostElsewhere, wordsElsewhere) }
 
         private func share(_ a: Int, _ b: Int) -> Double { b == 0 ? 0 : Double(a) / Double(b) }
 
-        var description: String {
+        package var description: String {
             func pct(_ x: Double) -> String { String(format: "%.1f %%", x * 100) }
             return """
             words: \(truthWords), lost \(lostWords) (\(pct(lostShare))), extra \(extraWords)
@@ -78,13 +82,13 @@ struct SyntheticScore {
     }
 
     /// Earl's turns without speaker separation: the label is the track.
-    static func segments(from turns: [Turn]) -> [Segment] {
+    package static func segments(from turns: [Turn]) -> [Segment] {
         turns.map { Segment(start: $0.start, end: $0.end, track: $0.speaker, speaker: $0.speaker, text: $0.text) }
     }
 
     /// `slack` is how far (seconds) a transcript word may sit outside an
     /// utterance's true span and still match it.
-    static func score(truth: SyntheticTruth, segments: [Segment], slack: Double = 3) -> Report {
+    package static func score(truth: SyntheticTruth, segments: [Segment], slack: Double = 3) -> Report {
         var report = Report()
         // Whisper's segments can span long silences (with VAD especially), so a
         // word's time inside its segment isn't known; a word may match an
@@ -203,16 +207,16 @@ struct SyntheticScore {
     // MARK: - Words
 
     private struct HypWord {
-        var word: String
+        package var word: String
         /// The word's segment span, widened by the slack.
-        var from: Double
-        var to: Double
-        var track: String
-        var speaker: String
+        package var from: Double
+        package var to: Double
+        package var track: String
+        package var speaker: String
     }
 
     /// Words with a time each, spread over the span by character count.
-    static func timedWords(_ text: String, start: Double, end: Double) -> [(word: String, time: Double)] {
+    package static func timedWords(_ text: String, start: Double, end: Double) -> [(word: String, time: Double)] {
         let words = normalize(text)
         let total = words.reduce(0) { $0 + $1.count + 1 }
         var pos = 0
@@ -225,7 +229,7 @@ struct SyntheticScore {
 
     /// Lowercase words without punctuation; digits spelled out, hyphenated
     /// words split and filler spellings unified, so "90%" matches "ninety percent".
-    static func normalize(_ text: String) -> [String] {
+    package static func normalize(_ text: String) -> [String] {
         var t = text.lowercased()
             .replacingOccurrences(of: "%", with: " percent")
             .replacingOccurrences(of: "’", with: "'")
@@ -257,7 +261,7 @@ struct SyntheticScore {
                                "eighteen", "nineteen"]
     private static let tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
 
-    static func spell(_ n: Int) -> [String] {
+    package static func spell(_ n: Int) -> [String] {
         if n < 20 { return [ones[n]] }
         if n < 100 { return [tens[n / 10]] + (n % 10 == 0 ? [] : [ones[n % 10]]) }
         if n < 1000 { return [ones[n / 100], "hundred"] + (n % 100 == 0 ? [] : spell(n % 100)) }
@@ -266,7 +270,7 @@ struct SyntheticScore {
 
     /// Longest common subsequence; returns matched index pairs in order.
     /// `allowed` can veto pairs of equal words, e.g. too far apart in time.
-    static func lcs(_ a: [String], _ b: [String], allowed: ((Int, Int) -> Bool)? = nil) -> [(Int, Int)] {
+    package static func lcs(_ a: [String], _ b: [String], allowed: ((Int, Int) -> Bool)? = nil) -> [(Int, Int)] {
         guard !a.isEmpty, !b.isEmpty else { return [] }
         let w = b.count + 1
         var dp = [Int](repeating: 0, count: (a.count + 1) * w)
@@ -289,5 +293,9 @@ struct SyntheticScore {
             }
         }
         return pairs.reversed()
+    }
+
+    package init() {
+
     }
 }

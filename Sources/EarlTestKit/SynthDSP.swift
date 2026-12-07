@@ -1,37 +1,33 @@
 import Accelerate
 import AVFoundation
 import Foundation
-@testable import Earl
-@testable import EarlCore
-@testable import EarlAudio
-@testable import EarlStages
-@testable import EarlWhisper
-@testable import EarlFluid
-@testable import EarlLLM
+import EarlCore
+import EarlAudio
+import EarlStages
 
 /// Small, seeded DSP helpers for building synthetic test meetings (T-1).
 /// Everything works on mono 16 kHz Float samples, the format Whisper and the
 /// diarization code see. Heavy loops go through vDSP because tests build in
 /// debug mode, where plain Swift loops over millions of samples are slow.
-enum SynthDSP {
-    static let sampleRate = 16000
-    static let fs = Double(sampleRate)
+package enum SynthDSP {
+    package static let sampleRate = 16000
+    package static let fs = Double(sampleRate)
 
-    static func samples(_ seconds: Double) -> Int { Int((seconds * fs).rounded()) }
-    static func seconds(_ samples: Int) -> Double { Double(samples) / fs }
-    static func linear(_ db: Double) -> Float { Float(pow(10, db / 20)) }
-    static func decibels(_ linear: Float) -> Double { 20 * log10(max(Double(linear), 1e-12)) }
+    package static func samples(_ seconds: Double) -> Int { Int((seconds * fs).rounded()) }
+    package static func seconds(_ samples: Int) -> Double { Double(samples) / fs }
+    package static func linear(_ db: Double) -> Float { Float(pow(10, db / 20)) }
+    package static func decibels(_ linear: Float) -> Double { 20 * log10(max(Double(linear), 1e-12)) }
 
     // MARK: - Levels
 
-    static func rms(_ x: [Float], _ range: Range<Int>? = nil) -> Float {
+    package static func rms(_ x: [Float], _ range: Range<Int>? = nil) -> Float {
         let r = (range ?? 0..<x.count).clamped(to: 0..<x.count)
         guard !r.isEmpty else { return 0 }
         return x.withUnsafeBufferPointer { vDSP.rootMeanSquare(UnsafeBufferPointer(rebasing: $0[r])) }
     }
 
     /// RMS over several ranges together, e.g. only where someone speaks.
-    static func rms(_ x: [Float], over ranges: [Range<Int>]) -> Float {
+    package static func rms(_ x: [Float], over ranges: [Range<Int>]) -> Float {
         var sum = 0.0, count = 0
         for r in ranges {
             let c = r.clamped(to: 0..<x.count)
@@ -43,14 +39,14 @@ enum SynthDSP {
         return count == 0 ? 0 : Float((sum / Double(count)).squareRoot())
     }
 
-    static func peak(_ x: [Float]) -> Float { x.isEmpty ? 0 : vDSP.maximumMagnitude(x) }
+    package static func peak(_ x: [Float]) -> Float { x.isEmpty ? 0 : vDSP.maximumMagnitude(x) }
 
-    static func scaled(_ x: [Float], by g: Float) -> [Float] { vDSP.multiply(g, x) }
+    package static func scaled(_ x: [Float], by g: Float) -> [Float] { vDSP.multiply(g, x) }
 
-    static func applyGain(_ x: inout [Float], db: Double) { x = vDSP.multiply(linear(db), x) }
+    package static func applyGain(_ x: inout [Float], db: Double) { x = vDSP.multiply(linear(db), x) }
 
     /// Adds `src * gain` into `dst` starting at `offset`, clipped to `dst`'s length.
-    static func add(_ src: [Float], into dst: inout [Float], at offset: Int, gain: Float = 1) {
+    package static func add(_ src: [Float], into dst: inout [Float], at offset: Int, gain: Float = 1) {
         let start = max(0, offset), skip = start - offset
         let n = min(src.count - skip, dst.count - start)
         guard n > 0 else { return }
@@ -62,14 +58,14 @@ enum SynthDSP {
         }
     }
 
-    static func sum(_ a: [Float], _ b: [Float]) -> [Float] {
+    package static func sum(_ a: [Float], _ b: [Float]) -> [Float] {
         var out = a.count >= b.count ? a : b
         add(a.count >= b.count ? b : a, into: &out, at: 0)
         return out
     }
 
     /// Delays by `n` samples (negative advances), keeping the length.
-    static func shifted(_ x: [Float], by n: Int) -> [Float] {
+    package static func shifted(_ x: [Float], by n: Int) -> [Float] {
         var out = [Float](repeating: 0, count: x.count)
         add(x, into: &out, at: n)
         return out
@@ -78,7 +74,7 @@ enum SynthDSP {
     /// Plays `x` `factor` times faster, like a tape: pitch and tempo both
     /// rise by `factor`. Linear interpolation, low-passed first when speeding
     /// up so nothing folds back above Nyquist.
-    static func resampled(_ x: [Float], by factor: Double) -> [Float] {
+    package static func resampled(_ x: [Float], by factor: Double) -> [Float] {
         guard factor > 0, factor != 1, x.count > 1 else { return x }
         let src = factor > 1 ? filter(filter(x, .lowpass, 7600 / factor), .lowpass, 7600 / factor) : x
         let n = Int(Double(src.count - 1) / factor)
@@ -91,10 +87,10 @@ enum SynthDSP {
 
     // MARK: - Filters
 
-    enum FilterKind { case lowpass, highpass, bandpass }
+    package enum FilterKind { case lowpass, highpass, bandpass }
 
     /// RBJ cookbook biquad, run through vDSP.
-    static func filter(_ x: [Float], _ kind: FilterKind, _ freq: Double, q: Double = 0.707) -> [Float] {
+    package static func filter(_ x: [Float], _ kind: FilterKind, _ freq: Double, q: Double = 0.707) -> [Float] {
         let w = 2 * Double.pi * freq / fs, cw = cos(w), alpha = sin(w) / (2 * q)
         var b: [Double]
         switch kind {
@@ -109,7 +105,7 @@ enum SynthDSP {
     }
 
     /// First-order low-pass (a leaky integrator), as a one-section biquad.
-    static func onePole(_ x: [Float], pole: Double, gain: Double) -> [Float] {
+    package static func onePole(_ x: [Float], pole: Double, gain: Double) -> [Float] {
         guard var bq = vDSP.Biquad(coefficients: [gain, 0, 0, -pole, 0], channelCount: 1, sectionCount: 1,
                                    ofType: Float.self) else { return x }
         return bq.apply(input: x)
@@ -117,7 +113,7 @@ enum SynthDSP {
 
     /// Feedback comb y[n] = x[n] + g·y[n−d], computed a block of `d` samples at
     /// a time so each step is one vDSP call.
-    static func comb(_ x: [Float], delay d: Int, gain g: Float) -> [Float] {
+    package static func comb(_ x: [Float], delay d: Int, gain g: Float) -> [Float] {
         var y = x
         feedback(&y, delay: d, gain: g)
         return y
@@ -137,7 +133,7 @@ enum SynthDSP {
     }
 
     /// Schroeder all-pass y[n] = −g·x[n] + x[n−d] + g·y[n−d].
-    static func allpass(_ x: [Float], delay d: Int, gain g: Float) -> [Float] {
+    package static func allpass(_ x: [Float], delay d: Int, gain g: Float) -> [Float] {
         var y = vDSP.multiply(-g, x)
         add(x, into: &y, at: d)
         feedback(&y, delay: d, gain: g)
@@ -146,7 +142,7 @@ enum SynthDSP {
 
     /// A small Schroeder reverb: four combs in parallel, then two all-passes.
     /// `rt60` is the decay time in seconds, `wet` the reverberant share.
-    static func reverb(_ x: [Float], rt60: Double, wet: Float) -> [Float] {
+    package static func reverb(_ x: [Float], rt60: Double, wet: Float) -> [Float] {
         let combMs = [29.7, 37.1, 41.1, 43.7]
         var tail = [Float](repeating: 0, count: x.count)
         for ms in combMs {
@@ -166,7 +162,7 @@ enum SynthDSP {
 
     /// RMS compressor on 5 ms blocks with attack/release smoothing; the gain is
     /// interpolated per sample so it doesn't click. Levels are in dBFS.
-    static func compress(_ x: [Float], thresholdDb: Double, ratio: Double,
+    package static func compress(_ x: [Float], thresholdDb: Double, ratio: Double,
                          attack: Double = 0.01, release: Double = 0.15, makeupDb: Double = 0) -> [Float] {
         let block = samples(0.005)
         let blocks = (x.count + block - 1) / block
@@ -198,7 +194,7 @@ enum SynthDSP {
     /// A peak limiter's gain curve for signals that must stay in step: per
     /// 1 ms block, just enough to keep the loudest of them under `ceiling`,
     /// held over neighbouring blocks and released over about 50 ms.
-    static func limiterGain(for signals: [[Float]], ceiling: Float) -> [Float] {
+    package static func limiterGain(for signals: [[Float]], ceiling: Float) -> [Float] {
         let n = signals.map(\.count).max() ?? 0
         let block = samples(0.001)
         let blocks = (n + block - 1) / block
@@ -238,13 +234,13 @@ enum SynthDSP {
     // MARK: - Noise and events
 
     /// Seeded white noise in −1…1.
-    static func white(_ n: Int, rng: inout SeededRNG) -> [Float] {
+    package static func white(_ n: Int, rng: inout SeededRNG) -> [Float] {
         (0..<n).map { _ in rng.float() * 2 - 1 }
     }
 
     /// Pink noise: white noise through parallel one-pole filters (an economy
     /// version of Paul Kellet's filter), normalized to RMS 1.
-    static func pink(_ n: Int, rng: inout SeededRNG) -> [Float] {
+    package static func pink(_ n: Int, rng: inout SeededRNG) -> [Float] {
         let w = white(n, rng: &rng)
         var out = vDSP.multiply(0.1848, w)
         for (pole, gain) in [(0.99765, 0.0990460), (0.96300, 0.2965164), (0.57000, 1.0526913)] {
@@ -254,16 +250,16 @@ enum SynthDSP {
     }
 
     /// Brown (red) noise: leaky-integrated white noise, normalized to RMS 1.
-    static func brown(_ n: Int, rng: inout SeededRNG) -> [Float] {
+    package static func brown(_ n: Int, rng: inout SeededRNG) -> [Float] {
         normalizedRMS(filter(onePole(white(n, rng: &rng), pole: 0.995, gain: 0.05), .highpass, 20))
     }
 
-    static func normalizedRMS(_ x: [Float]) -> [Float] {
+    package static func normalizedRMS(_ x: [Float]) -> [Float] {
         let r = rms(x)
         return r > 0 ? vDSP.multiply(1 / r, x) : x
     }
 
-    static func sine(_ n: Int, freq: Double, phase: Double = 0) -> [Float] {
+    package static func sine(_ n: Int, freq: Double, phase: Double = 0) -> [Float] {
         var ramp = [Float](repeating: 0, count: n)
         var start = Float(phase), step = Float(2 * Double.pi * freq / fs)
         vDSP_vramp(&start, &step, &ramp, 1, vDSP_Length(n))
@@ -274,7 +270,7 @@ enum SynthDSP {
 
     /// A fan: brown rumble plus a slowly wobbling blade tone and its harmonic.
     /// RMS about 1.
-    static func fanHum(_ n: Int, rng: inout SeededRNG) -> [Float] {
+    package static func fanHum(_ n: Int, rng: inout SeededRNG) -> [Float] {
         var out = vDSP.multiply(0.8, filter(brown(n, rng: &rng), .lowpass, 400))
         let wobble = vDSP.add(1, vDSP.multiply(0.2, sine(n, freq: 0.3)))
         add(vDSP.multiply(sine(n, freq: 118), wobble), into: &out, at: 0, gain: 0.5)
@@ -285,7 +281,7 @@ enum SynthDSP {
     /// Typing: short band-passed noise bursts with a fast decay, in bursts of
     /// 5–20 keys at 5–9 keys per second. Returns the track (peak about 1) and
     /// the typing stretches in seconds.
-    static func keyboard(_ n: Int, bursts: Int, rng: inout SeededRNG) -> (audio: [Float], spans: [(Double, Double)]) {
+    package static func keyboard(_ n: Int, bursts: Int, rng: inout SeededRNG) -> (audio: [Float], spans: [(Double, Double)]) {
         var out = [Float](repeating: 0, count: n)
         var spans: [(Double, Double)] = []
         let clickLen = samples(0.012)
@@ -307,7 +303,7 @@ enum SynthDSP {
         return (out, spans)
     }
 
-    static func normalizedPeak(_ x: [Float]) -> [Float] {
+    package static func normalizedPeak(_ x: [Float]) -> [Float] {
         let p = peak(x)
         return p > 0 ? vDSP.multiply(1 / p, x) : x
     }
@@ -318,7 +314,7 @@ enum SynthDSP {
     /// previous output frame, faded further for every frame in a burst, with
     /// short cross-fades at the edges. Returns the audio and the dropped frame
     /// start times.
-    static func packetLoss(_ x: [Float], rate: Double, rng: inout SeededRNG) -> (audio: [Float], dropped: [Double]) {
+    package static func packetLoss(_ x: [Float], rate: Double, rng: inout SeededRNG) -> (audio: [Float], dropped: [Double]) {
         let frame = samples(0.02), fade = samples(0.0025)
         var out = x
         var dropped: [Double] = []
@@ -354,7 +350,7 @@ enum SynthDSP {
 
     /// The lag (in samples, within ±`maxLag`) at which `delayed` best matches
     /// `reference`, measured on the loudest `window` seconds.
-    static func estimateDelay(reference: [Float], delayed: [Float], maxLag: Int, window: Double = 3) -> Int {
+    package static func estimateDelay(reference: [Float], delayed: [Float], maxLag: Int, window: Double = 3) -> Int {
         let w = min(samples(window), reference.count - 2 * maxLag)
         guard w > 0 else { return 0 }
         // Loudest window in 0.25 s steps.
@@ -383,18 +379,24 @@ enum SynthDSP {
 
     // MARK: - Codec
 
-    struct CodecResult {
-        var audio: [Float]
+    package struct CodecResult {
+        package var audio: [Float]
         /// "opus", or "aac" when afconvert can't encode Opus here.
-        var codec: String
+        package var codec: String
         /// The delay the codec added, which was removed from `audio`.
-        var delayMs: Double
+        package var delayMs: Double
+
+        package init(audio: [Float], codec: String, delayMs: Double) {
+            self.audio = audio
+            self.codec = codec
+            self.delayMs = delayMs
+        }
     }
 
     /// Encodes with Opus (or AAC as a fallback) through afconvert and decodes
     /// back to 16 kHz. The codec's delay is measured and removed, and the
     /// length is kept, so times in the input still hold in the output.
-    static func codecRoundTrip(_ x: [Float], bitrate: Int, workDir: URL) throws -> CodecResult {
+    package static func codecRoundTrip(_ x: [Float], bitrate: Int, workDir: URL) throws -> CodecResult {
         let fm = FileManager.default
         try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
         let input = workDir.appendingPathComponent("codec-in.wav")
@@ -423,7 +425,7 @@ enum SynthDSP {
     // MARK: - Files
 
     /// Mono 16 kHz WAV, 16-bit (clipped) or 32-bit float.
-    static func writeWAV(_ x: [Float], to url: URL, float: Bool = false) throws {
+    package static func writeWAV(_ x: [Float], to url: URL, float: Bool = false) throws {
         let bytesPerSample = float ? 4 : 2
         var d = Data()
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
@@ -446,7 +448,7 @@ enum SynthDSP {
     }
 
     /// Reads a mono 16 kHz file into Float samples.
-    static func readAudio(_ url: URL) throws -> [Float] {
+    package static func readAudio(_ url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let format = file.processingFormat
         guard format.sampleRate == fs, format.channelCount == 1 else {
@@ -461,7 +463,7 @@ enum SynthDSP {
 
     /// Cuts leading and trailing silence (below `thresholdDb` relative to the
     /// peak, in 5 ms blocks), keeping a small margin.
-    static func trimSilence(_ x: [Float], thresholdDb: Double = -40, margin: Double = 0.01) -> [Float] {
+    package static func trimSilence(_ x: [Float], thresholdDb: Double = -40, margin: Double = 0.01) -> [Float] {
         let block = samples(0.005)
         let limit = peak(x) * linear(thresholdDb)
         var first = -1, last = -1
@@ -480,7 +482,7 @@ enum SynthDSP {
     }
 
     @discardableResult
-    static func run(_ executable: String, _ args: [String]) throws -> String {
+    package static func run(_ executable: String, _ args: [String]) throws -> String {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: executable)
         p.arguments = args
@@ -500,12 +502,12 @@ enum SynthDSP {
 
 /// SplitMix64: tiny, fast and stable across Swift versions, unlike relying on
 /// the standard library's `random(in:using:)` algorithms.
-struct SeededRNG: RandomNumberGenerator {
+package struct SeededRNG: RandomNumberGenerator {
     private var state: UInt64
 
-    init(seed: UInt64) { state = seed ^ 0x5DEE_CE66_D1CE_4E5B }
+    package init(seed: UInt64) { state = seed ^ 0x5DEE_CE66_D1CE_4E5B }
 
-    mutating func next() -> UInt64 {
+    package mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
         var z = state
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
@@ -514,14 +516,14 @@ struct SeededRNG: RandomNumberGenerator {
     }
 
     /// Uniform in 0..<1.
-    mutating func unit() -> Double { Double(next() >> 11) / Double(UInt64(1) << 53) }
-    mutating func float() -> Float { Float(next() >> 40) / Float(1 << 24) }
-    mutating func uniform(_ a: Double, _ b: Double) -> Double { a + (b - a) * unit() }
-    mutating func int(_ r: ClosedRange<Int>) -> Int { r.lowerBound + Int(next() % UInt64(r.count)) }
-    mutating func chance(_ p: Double) -> Bool { unit() < p }
-    mutating func pick<T>(_ xs: [T]) -> T { xs[int(0...(xs.count - 1))] }
+    package mutating func unit() -> Double { Double(next() >> 11) / Double(UInt64(1) << 53) }
+    package mutating func float() -> Float { Float(next() >> 40) / Float(1 << 24) }
+    package mutating func uniform(_ a: Double, _ b: Double) -> Double { a + (b - a) * unit() }
+    package mutating func int(_ r: ClosedRange<Int>) -> Int { r.lowerBound + Int(next() % UInt64(r.count)) }
+    package mutating func chance(_ p: Double) -> Bool { unit() < p }
+    package mutating func pick<T>(_ xs: [T]) -> T { xs[int(0...(xs.count - 1))] }
 
-    mutating func shuffle<T>(_ xs: [T]) -> [T] {
+    package mutating func shuffle<T>(_ xs: [T]) -> [T] {
         var a = xs
         guard a.count > 1 else { return a }
         for i in stride(from: a.count - 1, to: 0, by: -1) { a.swapAt(i, int(0...i)) }

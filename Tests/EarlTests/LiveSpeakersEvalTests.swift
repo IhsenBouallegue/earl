@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlTestKit
 @testable import EarlAudio
 @testable import EarlStages
 @testable import EarlWhisper

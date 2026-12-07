@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlTestKit
 @testable import EarlAudio
 @testable import EarlStages
 @testable import EarlWhisper
@@ -26,7 +27,7 @@ import Testing
 @Suite(.serialized)
 struct SpeakerNamesEvalTests {
     static let env = ProcessInfo.processInfo.environment
-    static let enabled = env["EARL_EVAL_NAMES"] != nil && DiarizationEvalTests.modelsDir != nil
+    static let enabled = env["EARL_EVAL_NAMES"] != nil && EvalSupport.modelsDir != nil
     static let seeds = (env["EARL_EVAL_NAMES_SEEDS"] ?? "1,2,3").split(separator: ",").compactMap { UInt64($0) }
     static let minutes = Double(env["EARL_EVAL_NAMES_MINUTES"] ?? "") ?? 5
 
@@ -42,13 +43,13 @@ struct SpeakerNamesEvalTests {
         var named = 0, correct = 0, eligible = 0
         mutating func add(_ other: Tally) { named += other.named; correct += other.correct; eligible += other.eligible }
         var line: String {
-            "precision \(DiarizationEvalTests.pct(correct, named)), coverage \(DiarizationEvalTests.pct(named, eligible))"
+            "precision \(EvalSupport.pct(correct, named)), coverage \(EvalSupport.pct(named, eligible))"
         }
     }
 
     @Test(.enabled(if: enabled, "Set EARL_EVAL_NAMES and EARL_EVAL_MODELS to evaluate the name guesser"))
     func guessNames() async throws {
-        try await DiarizationEvalTests.offMain { try await Self.run() }
+        try await EvalSupport.offMain { try await Self.run() }
     }
 
     static func run() async throws {
@@ -93,7 +94,7 @@ struct SpeakerNamesEvalTests {
                     answer = try await guesser.ask(meeting: c.meeting, attendees: list, userName: userName)
                     if cache != nil { try answer.write(to: saved, atomically: true, encoding: .utf8) }
                 }
-                let took = DiarizationEvalTests.fmt(Date().timeIntervalSince(started))
+                let took = EvalSupport.fmt(Date().timeIntervalSince(started))
                 for corroborate in [false, true] {
                     let guesses = SpeakerNameGuesser.interpret(answer, meeting: c.meeting, attendees: list,
                                                                userName: userName, corroborate: corroborate)
@@ -145,17 +146,17 @@ struct SpeakerNamesEvalTests {
             try? FileManager.default.removeItem(at: dir)
             try SyntheticMeeting.make(preset: .realistic, seed: seed, minutes: minutes, in: dir)
             // Only the call track, diarized like the app does it.
-            let work = try DiarizationEvalTests.tempDir()
+            let work = try EvalSupport.tempDir()
             defer { try? FileManager.default.removeItem(at: work) }
             try FileManager.default.copyItem(at: dir.appendingPathComponent("system-16k.wav"),
                                              to: work.appendingPathComponent("system-16k.wav"))
             var transcriber = Pipeline.appDefaults()
             transcriber.prompt = nil
-            transcriber.separator = try await DiarizationEvalTests.diarizer()
+            transcriber.separator = try await EvalSupport.diarizer()
             transcriber.separateMic = false
             let started = Date()
             let output = try await transcriber.transcribe(folder: work) { _ in }
-            print("[names] seed \(seed): transcribed in \(DiarizationEvalTests.fmt(Date().timeIntervalSince(started))) s")
+            print("[names] seed \(seed): transcribed in \(EvalSupport.fmt(Date().timeIntervalSince(started))) s")
             try store.saveTranscript(output.turns, in: dir)
             try store.saveSpeakers(output.speakers, in: dir, textOnly: Prefs.textOnly)
         }
@@ -198,7 +199,7 @@ struct SpeakerNamesEvalTests {
             halves.append(url)
         }
         defer { for url in halves { try? FileManager.default.removeItem(at: url) } }
-        let diarizer = try await DiarizationEvalTests.diarizer()
+        let diarizer = try await EvalSupport.diarizer()
         let runs = [try await diarizer.run(audio: halves[0]), try await diarizer.run(audio: halves[1])]
         let remote = c.truth.utterances.filter { $0.track == "Them" }
         // Diarization voice → true speaker, by overlap.

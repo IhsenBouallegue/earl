@@ -3,48 +3,83 @@ import Foundation
 /// The words of a synthetic meeting (T-1): a seeded walk through a pool of
 /// topics, so longer meetings don't loop and every line is known.
 /// `{to}` is replaced by the name of the person being addressed.
-enum SyntheticScript {
-    struct Line {
-        var speaker: Int
-        var text: String
+package enum SyntheticScript {
+    package struct Line {
+        package var speaker: Int
+        package var text: String
         /// R2-7: the action item handed out on this line, if any.
-        var action: ActionItem? = nil
+        package var action: ActionItem? = nil
+
+        package init(speaker: Int, text: String, action: ActionItem? = nil) {
+            self.speaker = speaker
+            self.text = text
+            self.action = action
+        }
     }
 
     /// Who asked whom to do what (R2-7's notes evaluation). The owner is the
     /// person asked, who agrees in the next line.
-    struct ActionItem: Equatable {
-        var asker: Int
-        var owner: Int
-        var task: String
+    package struct ActionItem: Equatable {
+        package var asker: Int
+        package var owner: Int
+        package var task: String
+
+        package init(asker: Int, owner: Int, task: String) {
+            self.asker = asker
+            self.owner = owner
+            self.task = task
+        }
     }
 
-    struct Topic {
-        var title: String
-        var statements: [String]
-        var decision: String
-        var action: String
+    package struct Topic {
+        package var title: String
+        package var statements: [String]
+        package var decision: String
+        package var action: String
+
+        package init(title: String, statements: [String], decision: String, action: String) {
+            self.title = title
+            self.statements = statements
+            self.decision = decision
+            self.action = action
+        }
     }
 
-    struct Pool {
-        var openings: [String]
-        var greetings: [String]
-        var intros: [String]
-        var reactions: [String]
-        var questions: [String]
-        var decisions: [String]
-        var asks: [String]
-        var replies: [String]
-        var closings: [String]
-        var byes: [String]
-        var interjections: [String]
-        var crosstalk: [String]
-        var topics: [Topic]
+    package struct Pool {
+        package var openings: [String]
+        package var greetings: [String]
+        package var intros: [String]
+        package var reactions: [String]
+        package var questions: [String]
+        package var decisions: [String]
+        package var asks: [String]
+        package var replies: [String]
+        package var closings: [String]
+        package var byes: [String]
+        package var interjections: [String]
+        package var crosstalk: [String]
+        package var topics: [Topic]
+
+        package init(openings: [String], greetings: [String], intros: [String], reactions: [String], questions: [String], decisions: [String], asks: [String], replies: [String], closings: [String], byes: [String], interjections: [String], crosstalk: [String], topics: [Topic]) {
+            self.openings = openings
+            self.greetings = greetings
+            self.intros = intros
+            self.reactions = reactions
+            self.questions = questions
+            self.decisions = decisions
+            self.asks = asks
+            self.replies = replies
+            self.closings = closings
+            self.byes = byes
+            self.interjections = interjections
+            self.crosstalk = crosstalk
+            self.topics = topics
+        }
     }
 
     /// Builds lines for about `seconds` of speech. Participant 0 chairs.
     /// `names` has one entry per participant (remote speakers, then you).
-    static func build(pool: Pool, names: [String], seconds: Double, rng: inout SeededRNG) -> [Line] {
+    package static func build(pool: Pool, names: [String], seconds: Double, rng: inout SeededRNG) -> [Line] {
         var lines: [Line] = []
         var estimate = 0.0
         let count = names.count
@@ -122,7 +157,7 @@ enum SyntheticScript {
 
     // MARK: - English
 
-    static let english = Pool(
+    package static let english = Pool(
         openings: [
             "Okay, let's get started. Thanks everyone for joining.",
             "Alright, I think we have everyone. Let's kick off.",
@@ -316,7 +351,7 @@ enum SyntheticScript {
 
     // MARK: - German (with some English, as in many real meetings)
 
-    static let german = Pool(
+    package static let german = Pool(
         openings: [
             "Okay, lasst uns anfangen. Danke, dass ihr alle da seid.",
             "Hallo zusammen, ich glaube, wir sind vollständig. Let's get started.",
