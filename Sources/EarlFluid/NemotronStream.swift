@@ -4,7 +4,7 @@ import EarlStages
 import FluidAudio
 import Foundation
 
-/// L-1: NVIDIA's Nemotron Speech Streaming Multilingual 0.6B through
+/// L-1: NVIDIA's Nemotron 3.5 ASR Streaming 0.6B (multilingual) through
 /// FluidAudio, 1120 ms chunks on the Neural Engine, as a live recognizer.
 package final class NemotronStream: LiveRecognizing, @unchecked Sendable {
     /// The downloadable model: one variant folder per language family

@@ -45,6 +45,8 @@ struct SpeakerSettings: View {
                 SettingsRule()
                 modelRow
                 LiveSpeakerModelRow() // R2-5
+                SettingsRule()
+                LiveTranscriptSettings() // L-1
                 if let error = model.error {
                     StatusLabel(kind: .attention, text: error).font(.settingsNote)
                 }

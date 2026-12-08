@@ -6,7 +6,8 @@ import Foundation
 /// rows, onboarding and `Engine` all read this one store.
 @MainActor
 final class ModelDownloads: ObservableObject {
-    static let shared = ModelDownloads(models: [FluidModel.speakers, FluidModel.liveSpeakers, FluidModel.parakeet])
+    static let shared = ModelDownloads(models: [FluidModel.speakers, FluidModel.liveSpeakers, FluidModel.parakeet,
+                                                         NemotronStream.Model(modelsDir: Prefs.modelsDir)])
     /// Parakeet Ultra's id: downloading it chooses it, deleting it falls back to Whisper.
     static let parakeetID = "parakeet"
 

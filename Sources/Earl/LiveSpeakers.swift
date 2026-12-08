@@ -242,49 +242,9 @@ final class LiveStage: ObservableObject {
 /// The live stage's model, as a row in the Speakers card.
 struct LiveSpeakerModelRow: View {
     @ObservedObject private var downloads = ModelDownloads.shared
-    private var model: ModelSlot { downloads.slot(FluidModel.liveSpeakers) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(LiveSpeakerModel.name).font(.settingsRowTitle)
-                    Text(LiveSpeakerModel.detail).font(.settingsNote).foregroundStyle(Paper.inkMuted)
-                    Text(RecordingView.tilde(LiveSpeakerModel.repoDir)).font(.settingsNote).foregroundStyle(Paper.inkMuted)
-                        .lineLimit(1).truncationMode(.middle)
-                }
-                Spacer()
-                if let progress = model.progress {
-                    ProgressView(value: progress).frame(width: 80)
-                    Text("\(Int(progress * 100))%").font(.settingsNote.monospacedDigit()).foregroundStyle(Paper.inkMuted)
-                    Button {
-                        model.cancel()
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Cancel download")
-                } else if let bytes = model.installedBytes {
-                    StatusLabel(kind: .ok, text: "Downloaded").font(.settingsNote)
-                    Text(Format.bytes(bytes)).font(.settingsNote.monospacedDigit()).foregroundStyle(Paper.inkMuted)
-                    Button {
-                        model.delete()
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(Paper.inkMuted)
-                    .help("Move the live speaker model to the Trash")
-                } else {
-                    Button("Download \(LiveSpeakerModel.approxSize)") { model.download() }
-                        .buttonStyle(.paperSecondary)
-                        .controlSize(.small)
-                }
-            }
-            if let error = model.error {
-                StatusLabel(kind: .attention, text: error).font(.settingsNote)
-            }
-        }
-        .onAppear { model.refresh() }
+        ModelRow(slot: downloads.slot(FluidModel.liveSpeakers), title: LiveSpeakerModel.name, detail: LiveSpeakerModel.detail,
+                 size: LiveSpeakerModel.approxSize, trashHelp: "Move the live speaker model to the Trash")
     }
 }

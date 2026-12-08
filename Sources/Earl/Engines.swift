@@ -14,6 +14,7 @@ struct Engines {
     var whisperModel = Prefs.whisperModel
     var vadModel = Prefs.vadModel
     var parakeetModels = Prefs.parakeetModelsDir
+    var modelsDir = Prefs.modelsDir
 
     /// Set to run another transcriber than the stored one (the reprocess tool).
     var chosen: TranscriptionEngine?

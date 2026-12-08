@@ -46,4 +46,30 @@ struct EnginesTests {
         #expect(pipeline.prompt?.contains("Priya Raman") == true)
         #expect(pipeline.usedSpeakers == false)
     }
+
+    /// L-1: the live transcript is opt-in and needs its model.
+    static func emptyModels() -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("engines-models-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    @Test func liveTranscriptIsOffByDefault() {
+        var engines = Engines(defaults: Self.suite(engine: nil))
+        engines.modelsDir = Self.emptyModels()
+        let model = NemotronStream.Model(location: engines.modelsDir.appendingPathComponent("live-transcript"))
+        for name in ["preprocessor.mlmodelc", "encoder_v2.mlmodelc", "decoder.mlmodelc", "joint.mlmodelc", "metadata.json"] {
+            try? FileManager.default.createDirectory(at: model.variantDir.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        #expect(engines.liveTranscriptModel() == nil)
+        engines.defaults.set(true, forKey: Prefs.Key.liveTranscript)
+        #expect(engines.liveTranscriptModel()?.variantDir == model.variantDir)
+    }
+
+    @Test func liveTranscriptNeedsItsModel() {
+        var engines = Engines(defaults: Self.suite(engine: nil))
+        engines.modelsDir = Self.emptyModels()
+        engines.defaults.set(true, forKey: Prefs.Key.liveTranscript)
+        #expect(engines.liveTranscriptModel() == nil)
+    }
 }
