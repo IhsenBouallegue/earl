@@ -178,6 +178,7 @@ private struct Sidebar: View {
                 SidebarNextMeeting(calendar: state.calendar, armed: state.armed) // R2-6
             }
             TodosSidebarRow(count: myOpenTodos, selected: state.selection == .todos) { select(.todos) } // R3-2
+            AskSidebarRow(selected: state.selection == .ask) { state.selection = .ask } // S-3, a door you can see
             list
             footer
         }

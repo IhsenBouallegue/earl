@@ -409,7 +409,6 @@ struct FrontPage: View {
         .onChange(of: job == nil) { _, done in
             if done && state.takeFreshNotes(meeting.id) { arrive(whole: false) }
         }
-        .askEarl(meeting: meeting, enabled: job == nil && meeting.hasContent, onPlay: onPlay) // S-3
         // E-1, W-1: toasts at the top of the column, clear of Ask Earl's field and drawer.
         .overlay(alignment: .top) {
             VStack(spacing: 8) {

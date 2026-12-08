@@ -142,8 +142,8 @@ final class AskCenter: ObservableObject {
 
 extension View {
     /// The ask field under the front page and the drawer above it (S-3).
-    func askEarl(meeting: Meeting, enabled: Bool, onPlay: ((Turn) -> Void)?) -> some View {
-        modifier(AskEarlPanel(meeting: meeting, enabled: enabled, onPlay: onPlay))
+    func askEarl(meeting: Meeting, enabled: Bool, onPlay: ((Turn) -> Void)?, opening: Int = 0) -> some View {
+        modifier(AskEarlPanel(meeting: meeting, enabled: enabled, onPlay: onPlay, opening: opening))
     }
 }
 
@@ -152,14 +152,17 @@ private struct AskEarlPanel: ViewModifier {
     let meeting: Meeting
     let enabled: Bool
     var onPlay: ((Turn) -> Void)?
+    /// Goes up when the masthead's Ask Earl is pressed: open the chat.
+    var opening = 0
 
     @StateObject private var session: AskSession
     @FocusState private var focused: Bool
 
-    init(meeting: Meeting, enabled: Bool, onPlay: ((Turn) -> Void)?) {
+    init(meeting: Meeting, enabled: Bool, onPlay: ((Turn) -> Void)?, opening: Int = 0) {
         self.meeting = meeting
         self.enabled = enabled
         self.onPlay = onPlay
+        self.opening = opening
         _session = StateObject(wrappedValue: AskSession(meetingID: meeting.id))
     }
 
@@ -169,13 +172,21 @@ private struct AskEarlPanel: ViewModifier {
 
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
-            content
-                .overlay {
-                    if enabled { layer }
-                }
+            // Open, the chat takes the page's whole place; the page waits
+            // underneath, hidden (not covered), so nothing shows through and
+            // closing returns it as it was.
+            ZStack(alignment: .bottom) {
+                content
+                    .opacity(enabled && session.open ? 0 : 1)
+                    .allowsHitTesting(!(enabled && session.open))
+                    .accessibilityHidden(enabled && session.open)
+                if enabled { layer }
+            }
             if enabled {
                 AskField(session: session, focused: $focused, placeholder: "Ask anything…",
-                         scopes: scopes) { session.ask(meetings: state.meetings) }
+                         scopes: scopes, onSummon: { withAnimation(.easeOut(duration: 0.22)) { session.open = true } }) {
+                    session.ask(meetings: state.meetings)
+                }
             }
         }
         .onAppear {
@@ -187,6 +198,15 @@ private struct AskEarlPanel: ViewModifier {
             }
         }
         .onDisappear { session.cancel() }
+        .onChange(of: opening) { _, _ in
+            withAnimation(.easeOut(duration: 0.22)) { session.open.toggle() }
+            if session.open { focused = true }
+        }
+        .onChange(of: session.text) { _, text in
+            // Typing a question opens the chat (focus alone doesn't: the window
+            // gives the field focus by itself).
+            if !text.isEmpty && !session.open { withAnimation(.easeOut(duration: 0.22)) { session.open = true } }
+        }
     }
 
     private var scopes: [(AskScope, String)] {
@@ -203,27 +223,16 @@ private struct AskEarlPanel: ViewModifier {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
                 if session.open {
-                    // Clicking outside closes the drawer.
-                    Color.black.opacity(0.0001)
-                        .contentShape(Rectangle())
-                        .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { session.close() } }
-                    AskDrawer(session: session, height: max(260, geo.size.height * 0.72), currentMeeting: meeting,
+                    AskDrawer(session: session, height: geo.size.height, currentMeeting: meeting,
                               scopeName: scopes.first { $0.0 == session.scope }?.1,
+                              suggestions: suggestionList, onSuggest: { session.ask($0, meetings: state.meetings) },
                               onCite: cite, onSettings: { state.selection = .engine })
-                        .padding(.horizontal, AskField.inset)
-                        .padding(.bottom, 10)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if focused && session.text.isEmpty {
-                    suggestions
-                        .padding(.horizontal, AskField.inset)
-                        .padding(.bottom, 12)
-                        .transition(.opacity)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
         }
         .animation(.easeOut(duration: 0.22), value: session.open)
-        .animation(.easeOut(duration: 0.15), value: focused && session.text.isEmpty)
     }
 
     /// Up to three questions to start with, and the way back to earlier ones.
@@ -275,6 +284,8 @@ struct AskField: View {
     var scopes: [(AskScope, String)]
     /// The Ask page keeps the field to its reading measure.
     var maxWidth: CGFloat = .infinity
+    /// ⌘J: open what the field belongs to (the meeting's chat).
+    var onSummon: (() -> Void)? = nil
     var submit: () -> Void
 
     /// In from the page's edges, so the field and its panel line up with the page's text.
@@ -307,9 +318,12 @@ struct AskField: View {
         .padding(.horizontal, Self.inset)
         .padding(.top, 6)
         .padding(.bottom, 12)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading) // under the page's text, not centered
         .background {
-            Button("Ask Earl") { focused.wrappedValue = true }
+            Button("Ask Earl") {
+                focused.wrappedValue = true
+                onSummon?()
+            }
                 .keyboardShortcut("j", modifiers: .command)
                 .hidden()
         }
@@ -343,62 +357,83 @@ struct AskField: View {
 
 // MARK: - The drawer
 
-/// A panel rising from the field: a header (Earl, "Ask Earl", what it's
-/// about, close), then the whole conversation, newest at the bottom.
-private struct AskDrawer: View {
+/// The chat, in the page's whole place: a header (Earl, "Ask Earl", what
+/// it's about, close), then the conversation in a readable column, newest at
+/// the bottom. Empty, Earl offers a few questions to start with.
+struct AskDrawer: View {
     @ObservedObject var session: AskSession
     let height: CGFloat
     let currentMeeting: Meeting
     var scopeName: String?
+    var suggestions: [String] = []
+    var onSuggest: (String) -> Void = { _ in }
     var onCite: (Citation) -> Void
     var onSettings: () -> Void
 
+    /// The conversation's column: long enough for a paragraph, short enough to read.
+    static let column: CGFloat = 920
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Paper.Radius.panel, style: .continuous)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                EarlAvatar(size: 24)
-                Text("Ask Earl").font(.paperTitle).foregroundStyle(Paper.ink)
+                EarlAvatar(size: 26)
+                Text("Ask Earl").font(.paperTitle(size: 19)).foregroundStyle(Paper.ink)
                 if let scopeName {
-                    Text(scopeName).font(.system(size: 13, weight: .medium)).foregroundStyle(Paper.inkMuted)
+                    Text("· " + scopeName).font(.system(size: 14)).foregroundStyle(Paper.inkMuted)
                 }
                 Spacer(minLength: 8)
                 Button { withAnimation(.easeOut(duration: 0.2)) { session.close() } } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
+                    Label("Back to the notes", systemImage: "xmark")
+                        .labelStyle(.titleAndIcon)
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Paper.inkMuted)
-                        .frame(width: 30, height: 30)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Close (Esc)")
+                .help("Back to the notes (Esc)")
             }
-            .padding(.leading, 20)
-            .padding(.trailing, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, Paper.Space.pageX)
+            .padding(.vertical, 12)
             Rectangle().fill(Paper.hairline).frame(height: 1)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    AskThread(session: session, currentMeetingID: currentMeeting.id, onCite: onCite, onSettings: onSettings)
-                        .padding(.horizontal, 24)
-                        .padding(.top, 18)
-                        .padding(.bottom, 22)
-                        // Also behind the content itself, so the offscreen snapshot
-                        // (which draws scroll content as its own layer) shows the card.
-                        .background(Paper.card)
+            if session.history.isEmpty && session.pending == nil {
+                empty
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        AskThread(session: session, currentMeetingID: currentMeeting.id, onCite: onCite, onSettings: onSettings)
+                            .frame(maxWidth: Self.column)
+                            .padding(.horizontal, Paper.Space.pageX)
+                            .padding(.top, 24)
+                            .padding(.bottom, 24)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .scrollIndicators(.automatic)
+                    .onChange(of: session.history.count, initial: true) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
+                    .onChange(of: session.liveText) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
+                    .onChange(of: session.pending) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
                 }
-                .scrollIndicators(.automatic)
-                .onChange(of: session.history.count, initial: true) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
-                .onChange(of: session.liveText) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
-                .onChange(of: session.pending) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
             }
         }
         .frame(height: height)
-        .background(Paper.card, in: shape)
-        .overlay(shape.strokeBorder(Paper.hairline))
-        .clipShape(shape)
-        .shadow(color: Color(red: 43 / 255, green: 33 / 255, blue: 24 / 255).opacity(0.16), radius: 20, x: 0, y: 10)
+        .background(Paper.paper)
         .onExitCommand { withAnimation(.easeOut(duration: 0.2)) { session.close() } }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 18) {
+            Spacer(minLength: 0)
+            EarlAvatar(size: 44)
+            Text("Ask me anything about this meeting.").font(.paperLede).foregroundStyle(Paper.inkMuted)
+            HStack(spacing: 10) {
+                ForEach(suggestions, id: \.self) { q in
+                    Button(q) { onSuggest(q) }.buttonStyle(.paperSecondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -747,7 +782,7 @@ struct AskPage: View {
                         }
                         .padding(.top, 26)
                     }
-                    .frame(maxWidth: 680, alignment: .leading)
+                    .frame(maxWidth: AskDrawer.column, alignment: .leading)
                     .padding(.horizontal, Paper.Space.pageX)
                     .padding(.top, PageGrid.top)
                     .padding(.bottom, PageGrid.bottom)
@@ -757,7 +792,7 @@ struct AskPage: View {
                 .onChange(of: session.liveText) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
             }
             AskField(session: session, focused: $focused, placeholder: "Ask about any meeting…",
-                     scopes: [(.all, "All meetings")], maxWidth: 680 + 2 * Paper.Space.pageX - 44) {
+                     scopes: [(.all, "All meetings")], maxWidth: AskDrawer.column + 24) {
                 session.ask(meetings: state.meetings)
             }
         }

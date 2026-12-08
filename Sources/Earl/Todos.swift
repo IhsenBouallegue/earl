@@ -437,6 +437,30 @@ struct TodosSidebarRow: View {
     }
 }
 
+/// Ask Earl in the sidebar, under To-dos: questions across every meeting.
+struct AskSidebarRow: View {
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "bubble.left.and.text.bubble.right")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Paper.inkMuted)
+                    .frame(width: 18)
+                Text("Ask Earl")
+                    .font(.paperChat)
+                    .foregroundStyle(Paper.ink)
+                Spacer(minLength: 0)
+            }
+            .modifier(SidebarRowBackground(selected: selected))
+        }
+        .buttonStyle(.plain)
+        .help("Ask about any of your meetings")
+    }
+}
+
 // MARK: - Page
 
 struct TodosView: View {

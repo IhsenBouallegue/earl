@@ -30,6 +30,8 @@ struct MeetingDetail: View {
     @AppStorage("showsConversationDrawer", store: Prefs.defaults) private var showsConversation = false
     /// N-1: the turn to bring into view when the conversation opens on it.
     @State private var focusTurn: String?
+    /// Goes up each time the masthead's Ask Earl is pressed.
+    @State private var askOpening = 0
 
     private var job: Job? { state.job(meeting.id) }
 
@@ -112,6 +114,12 @@ struct MeetingDetail: View {
                     }
                 }
             }
+            // S-3: Ask Earl across the whole meeting area (notes and conversation);
+            // open, the chat takes that place.
+            .askEarl(meeting: meeting, enabled: job == nil && meeting.hasContent,
+                     onPlay: job == nil && MeetingPlayer.canPlay(meeting)
+                         ? { reveal(); player.play(turn: $0, in: meeting) } : nil,
+                     opening: askOpening)
         }
         .paperBackground(.paper)
         .sheet(isPresented: $linkingCalendar) { CalendarLinkSheet(calendar: state.calendar, meeting: meeting) } // R2-1
@@ -165,6 +173,7 @@ struct MeetingDetail: View {
             }
         } trailing: {
             if job == nil && !meeting.summary.isEmpty { NotesKindMenu(meeting: meeting) } // K-1
+            if job == nil && meeting.hasContent { askButton }
             if hasConversation { conversationToggle }
             moreMenu
         }
@@ -212,6 +221,23 @@ struct MeetingDetail: View {
         if info.duration > 0 { parts.append(meeting.durationText) }
         // The call app (R1-2) stays in Details; the date line keeps to when and how long.
         return parts.joined(separator: " · ")
+    }
+
+    /// Ask Earl, where you look for it: in the top bar beside the conversation.
+    private var askButton: some View {
+        Button { askOpening += 1 } label: {
+            HStack(spacing: 6) {
+                EarlAvatar(size: 18)
+                Text("Ask Earl").font(.system(size: 13, weight: .semibold)).foregroundStyle(Paper.ink)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Paper.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(Paper.hairline))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Ask Earl about this meeting (⌘J)")
     }
 
     private var conversationToggle: some View {
