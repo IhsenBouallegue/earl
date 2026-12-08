@@ -267,7 +267,9 @@ struct NoteLine: View {
             Text("?").font(.system(size: 15, weight: .heavy)).foregroundStyle(Paper.inkMuted)
                 .accessibilityLabel("Still open")
         case .decided:
-            Color.clear.frame(width: 1, height: 1).accessibilityLabel("Decided")
+            DecidedMark()
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                .accessibilityLabel("Decided")
         case .point, .answered:
             Circle().fill(Paper.ticketDash).frame(width: 6, height: 6)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
@@ -277,13 +279,10 @@ struct NoteLine: View {
     private var content: some View {
         let text = PageText.attributed(item.text, query: query)
         return Group {
-            if item.kind == .decided {
-                Text(text).textRenderer(MarkerRenderer(color: Paper.marker))
-            } else {
-                Text(text)
-            }
+            Text(text)
         }
-        .font(.system(size: 15.5))
+        // Decided reads a touch firmer; its ◆ says the rest, the text stays plain ink.
+        .font(.system(size: 15.5, weight: item.kind == .decided ? .medium : .regular))
         .lineSpacing(3)
         .foregroundStyle(Paper.ink)
         .fixedSize(horizontal: false, vertical: true)
@@ -616,8 +615,8 @@ struct MeetingStrip: View {
                 var p = Path()
                 p.move(to: CGPoint(x: x, y: -1)); p.addLine(to: CGPoint(x: x + 6, y: 5))
                 p.addLine(to: CGPoint(x: x, y: 11)); p.addLine(to: CGPoint(x: x - 6, y: 5)); p.closeSubpath()
-                ctx.fill(p, with: .color(Paper.marker))
-                ctx.stroke(p, with: .color(Paper.inkMuted.opacity(0.6)), lineWidth: 1)
+                ctx.fill(p, with: .color(DecidedMark.fill))
+                ctx.stroke(p, with: .color(Paper.ink.opacity(0.75)), lineWidth: 1.2)
             case .todo:
                 let box = Path(roundedRect: r, cornerRadius: 2.5)
                 ctx.fill(box, with: .color(Paper.card))
@@ -627,6 +626,30 @@ struct MeetingStrip: View {
                 ctx.fill(c, with: .color(Paper.card))
                 ctx.stroke(c, with: .color(Paper.inkMuted), style: StrokeStyle(lineWidth: 1.5, dash: [2.2, 1.6]))
             }
+        }
+    }
+}
+
+/// Decided: a small yellow diamond with an ink edge, the same on the page and
+/// on the strip. The yellow is the same in dark mode (a shape, not a
+/// background for text); the edge keeps it visible on either paper.
+struct DecidedMark: View {
+    static let fill = PaperTones.markerBright.color
+
+    var body: some View {
+        let shape = Diamond()
+        shape.fill(Self.fill)
+            .overlay(shape.stroke(Paper.ink.opacity(0.75), lineWidth: 1.2))
+            .frame(width: 11, height: 11)
+    }
+
+    struct Diamond: Shape {
+        func path(in r: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: r.midX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY))
+            p.addLine(to: CGPoint(x: r.midX, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.midY))
+            p.closeSubpath()
+            return p
         }
     }
 }

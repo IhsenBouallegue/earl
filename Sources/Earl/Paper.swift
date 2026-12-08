@@ -61,6 +61,8 @@ enum PaperTones {
     static let error = Tone(0xb42318, dark: 0xff8a7a)
     /// Dark: #7a5c0e instead of night-marker #8a6a12, which left cream ink at 4.2:1.
     static let marker = Tone(0xffd66b, dark: 0x7a5c0e)
+    /// N-1: the decided ◆ (a shape, never under text), bright in both appearances.
+    static let markerBright = Tone(0xffd66b, dark: 0xf2c14e)
     /// Dark: #2a6fcc instead of night-you-blue #2f7de1, which left white text at 4.1:1.
     static let you = Tone(0x0b5cc2, dark: 0x2a6fcc)
     static let youFace = Tone(0x60a5fa, dark: 0x60a5fa)
