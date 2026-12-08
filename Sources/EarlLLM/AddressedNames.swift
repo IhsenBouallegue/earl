@@ -180,7 +180,8 @@ package enum AddressedNames {
         var out: [Occurrence] = []
         for i in tokens.indices {
             let token = tokens[i]
-            guard token.core.count >= 2, let first = token.core.first, first.isUppercase else { continue }
+            guard token.core.count >= 2, let first = token.core.first, first.isUppercase,
+                  !SpeakerNameGuesser.fillers.contains(token.core.lowercased()) else { continue }
             let isLast = i == total - 1
             let terminatorOK = token.trailing == "," || token.trailing == "?" || token.trailing == "!"
                 || (isLast && (token.trailing == nil || token.trailing == "."))

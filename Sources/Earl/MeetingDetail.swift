@@ -67,12 +67,14 @@ struct MeetingDetail: View {
             GeometryReader { geo in
                 // 390 as designed; a little narrower in a small window, so the front page keeps its two columns.
                 let chat = showsPanel ? min(Self.conversationWidth, max(320, geo.size.width * 0.38)) : 0
-                let measure: CGFloat? = showsPanel ? nil : Self.singleColumnWidth
+                // The page takes the window: the notes on the left, what's left to do to the right edge.
+                let measure: CGFloat? = nil
                 let text = min(geo.size.width - chat, measure ?? .infinity) - 2 * Paper.Space.pageX
                 HStack(spacing: 0) {
                     FrontPage(meeting: meeting, job: job, query: pageQuery,
                               // The notes and who does what side by side when the notes keep a readable line.
                               wide: text >= 720,
+                              railWidth: min(420, max(300, text * 0.32)),
                               // One column reads best at a book's measure, not the window's width.
                               measure: measure,
                               detailsOpen: $detailsOpen, editingTitle: $editingTitle,

@@ -400,6 +400,19 @@ package struct SpeakerNameGuesser {
         return out.joined(separator: "\n")
     }
 
+    /// Words people say alone or at a sentence's start that are never
+    /// names, lowercased ("Okay?", "Mm?", "Genau,"). A real call turned
+    /// "Okay" and "Mm" into guessed speakers.
+    package static let fillers: Set<String> = [
+        "mm", "mmm", "mhm", "hm", "hmm", "uh", "um", "ah", "äh", "ähm", "oh", "ach", "na", "naja", "tja", "ok",
+        "okay", "yes", "yeah", "yep", "no", "nope", "so", "well", "right", "sure", "alright", "fine", "good",
+        "great", "cool", "thanks", "thank", "sorry", "hi", "hey", "hello", "bye", "morning", "please", "wait", "now",
+        "look", "exactly", "ja", "jo", "jup", "nein", "genau", "gut", "super", "perfekt", "klar", "danke", "bitte",
+        "hallo", "tschüss", "moment", "also", "aber", "doch", "stimmt", "richtig", "sehr", "eben", "egal", "prima",
+        "toll", "servus", "guten", "morgen", "tag", "abend", "alle", "leute", "team", "everyone", "guys", "folks",
+        "all",
+    ]
+
     private static let notNames: Set<String> = [
         "Okay", "Ok", "So", "Yes", "Yeah", "No", "Well", "Right", "Sure", "Thanks", "Thank", "Great", "Alright",
         "Sorry", "Actually", "Hi", "Hey", "And", "But", "I", "Then", "Fine", "Good", "Also", "Oh", "Hello", "Morning",
@@ -422,7 +435,7 @@ package struct SpeakerNameGuesser {
                 out.insert(ns.substring(with: m.range(at: 1)))
             }
         }
-        return out.subtracting(notNames)
+        return out.subtracting(notNames).filter { !fillers.contains($0.lowercased()) }
     }
 
     package static func containsWord(_ text: String, _ word: String, caseSensitive: Bool = true) -> Bool {
@@ -521,6 +534,9 @@ package struct SpeakerNameGuesser {
             let firstWord = String(name.split(separator: " ").first ?? "")
             guard name.count <= 40, !name.contains(where: \.isNumber) else { out[id] = .dropped("not a name"); continue }
             guard !placeholders.contains(lower), !lower.hasPrefix("speaker") else { out[id] = .dropped("just a placeholder"); continue }
+            guard !fillers.contains(lower), !fillers.contains(firstWord.lowercased()) || name.split(separator: " ").count > 1 else {
+                out[id] = .dropped("a word, not a name"); continue
+            }
             let isYours = yourNames.contains(lower) || yourFirstNames.contains(lower) || yourNames.contains(firstWord.lowercased())
                 || yourFirstNames.contains { NameMatch.matches(spoken: firstWord, name: $0) }
             guard !isYours else { out[id] = .dropped("that's you"); continue }

@@ -131,7 +131,18 @@ final class AppState: ObservableObject {
     }
 
     func reload() {
-        meetings = store.loadAll()
+        // Guesses made before Earl knew filler words ("Mm", "Okay") show as unnamed voices.
+        meetings = store.loadAll().map { meeting in
+            var m = meeting
+            m.speakers = m.speakers.map { s in
+                guard s.isGuess, SpeakerNameGuesser.fillers.contains((s.name ?? "").lowercased()) else { return s }
+                var unnamed = s
+                unnamed.name = nil
+                unnamed.nameSource = nil
+                return unnamed
+            }
+            return m
+        }
         BriefCache.entries.removeAll() // S-2
         let superseded = SeriesTodos.superseded(in: meetings) // a task carried over a series counts once
         actionItems = meetings.flatMap { ActionItems.parse($0.summary, meetingID: $0.id) } // R3-2

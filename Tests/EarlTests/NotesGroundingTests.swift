@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Earl
 @testable import EarlCore
+@testable import EarlLLM
 
 // N-1: note lines carry the time they were said; Earl checks it against the
 // transcript once and keeps only times the words support.
@@ -148,5 +149,21 @@ struct NotesGroundingSynthesisTests {
         let elsewhere = "- The webhook is configured; proxy authentication failed, so it went into the overrides file and the security group was opened by hand [50:00]"
         // Far from its time it still needs half its words in one turn: it lost its time there.
         #expect(!NotesGrounding.ground(elsewhere, turns: turns).hasSuffix("[50:00]"))
+    }
+}
+
+// A real call guessed "Mm" and "Okay" as speakers' names.
+struct FillerNamesTests {
+    @Test func fillersAreNeverNames() {
+        let speakers = [Speaker(id: "S1", track: "Them", embedding: [], seconds: 60),
+                        Speaker(id: "S2", track: "Them", embedding: [], seconds: 60),
+                        Speaker(id: "S3", track: "Them", embedding: [], seconds: 60)]
+        let guesses = ["S1": SpeakerNameGuesser.Guess(name: "Okay", evidence: "x"),
+                       "S2": SpeakerNameGuesser.Guess(name: "Mm", evidence: "x"),
+                       "S3": SpeakerNameGuesser.Guess(name: "Dominik", evidence: "x")]
+        let transcript = "[00:01] Them: Okay? Mm? Dominik, kannst du das machen?"
+        let kept = SpeakerNameGuesser.accept(guesses, speakers: speakers, attendees: [], userName: nil, transcript: transcript)
+        #expect(kept.keys.sorted() == ["S3"])
+        #expect(!SpeakerNameGuesser.addressedNames(in: "Okay, let's go. Genau, Tom.").contains("Okay"))
     }
 }

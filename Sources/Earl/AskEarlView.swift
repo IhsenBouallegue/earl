@@ -207,14 +207,15 @@ private struct AskEarlPanel: ViewModifier {
                     Color.black.opacity(0.0001)
                         .contentShape(Rectangle())
                         .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { session.close() } }
-                    AskDrawer(session: session, maxHeight: geo.size.height * 0.6, currentMeeting: meeting,
+                    AskDrawer(session: session, height: max(260, geo.size.height * 0.72), currentMeeting: meeting,
+                              scopeName: scopes.first { $0.0 == session.scope }?.1,
                               onCite: cite, onSettings: { state.selection = .engine })
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, 12)
+                        .padding(.horizontal, AskField.inset)
+                        .padding(.bottom, 10)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else if focused && session.text.isEmpty {
                     suggestions
-                        .padding(.horizontal, 22)
+                        .padding(.horizontal, AskField.inset)
                         .padding(.bottom, 12)
                         .transition(.opacity)
                 }
@@ -276,6 +277,9 @@ struct AskField: View {
     var maxWidth: CGFloat = .infinity
     var submit: () -> Void
 
+    /// In from the page's edges, so the field and its panel line up with the page's text.
+    static let inset: CGFloat = Paper.Space.pageX - 12
+
     var body: some View {
         HStack(spacing: 10) {
             EarlAvatar(size: 22)
@@ -292,15 +296,15 @@ struct AskField: View {
                 }
             if scopes.count > 1 { scopeMenu }
         }
-        .padding(.leading, 8)
+        .padding(.leading, 10)
         .padding(.trailing, 12)
-        .frame(height: 36)
+        .frame(height: 40)
         .background(Paper.card, in: RoundedRectangle(cornerRadius: Paper.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card, style: .continuous)
             .strokeBorder(focused.wrappedValue ? Paper.ticketDash : Paper.hairline))
         .shadow(color: .black.opacity(0.1), radius: 14, x: 0, y: 6)
         .frame(maxWidth: maxWidth)
-        .padding(.horizontal, 22)
+        .padding(.horizontal, Self.inset)
         .padding(.top, 6)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
@@ -339,49 +343,59 @@ struct AskField: View {
 
 // MARK: - The drawer
 
-/// A paper card rising from the field: earlier questions folded to a line,
-/// the latest open, Earl's answer with its moments.
+/// A panel rising from the field: a header (Earl, "Ask Earl", what it's
+/// about, close), then the whole conversation, newest at the bottom.
 private struct AskDrawer: View {
     @ObservedObject var session: AskSession
-    let maxHeight: CGFloat
+    let height: CGFloat
     let currentMeeting: Meeting
+    var scopeName: String?
     var onCite: (Citation) -> Void
     var onSettings: () -> Void
 
-    @State private var contentHeight: CGFloat = 0
-
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Paper.Radius.panel, style: .continuous)
-        ScrollViewReader { proxy in
-            ScrollView {
-                AskThread(session: session, currentMeetingID: currentMeeting.id, onCite: onCite, onSettings: onSettings)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 18)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-                    // Also behind the content itself, so the offscreen snapshot
-                    // (which draws scroll content as its own layer) shows the card.
-                    .background(Paper.card)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                EarlAvatar(size: 24)
+                Text("Ask Earl").font(.paperTitle).foregroundStyle(Paper.ink)
+                if let scopeName {
+                    Text(scopeName).font(.system(size: 13, weight: .medium)).foregroundStyle(Paper.inkMuted)
+                }
+                Spacer(minLength: 8)
+                Button { withAnimation(.easeOut(duration: 0.2)) { session.close() } } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Paper.inkMuted)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Close (Esc)")
             }
-            .scrollIndicators(.automatic)
-            .frame(height: min(max(contentHeight, 60), maxHeight))
-            .onChange(of: session.history.count, initial: true) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
-            .onChange(of: session.liveText) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
+            .padding(.leading, 20)
+            .padding(.trailing, 12)
+            .padding(.vertical, 10)
+            Rectangle().fill(Paper.hairline).frame(height: 1)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    AskThread(session: session, currentMeetingID: currentMeeting.id, onCite: onCite, onSettings: onSettings)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 18)
+                        .padding(.bottom, 22)
+                        // Also behind the content itself, so the offscreen snapshot
+                        // (which draws scroll content as its own layer) shows the card.
+                        .background(Paper.card)
+                }
+                .scrollIndicators(.automatic)
+                .onChange(of: session.history.count, initial: true) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
+                .onChange(of: session.liveText) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
+                .onChange(of: session.pending) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
+            }
         }
+        .frame(height: height)
         .background(Paper.card, in: shape)
         .overlay(shape.strokeBorder(Paper.hairline))
-        .overlay(alignment: .topTrailing) {
-            Button { withAnimation(.easeOut(duration: 0.2)) { session.close() } } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Paper.inkMuted)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Close (Esc)")
-            .padding(6)
-        }
         .clipShape(shape)
         .shadow(color: Color(red: 43 / 255, green: 33 / 255, blue: 24 / 255).opacity(0.16), radius: 20, x: 0, y: 10)
         .onExitCommand { withAnimation(.easeOut(duration: 0.2)) { session.close() } }
@@ -402,25 +416,18 @@ struct AskThread: View {
     static let bottom = "ask-bottom"
 
     var body: some View {
-        let open = session.pending == nil ? session.history.last?.id : nil
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 26) {
+            // The whole conversation, like a chat: your question, Earl's answer.
             ForEach(session.history) { answer in
-                if answer.id == open || session.expanded.contains(answer.id) {
-                    AnswerBlock(answer: answer, currentMeetingID: currentMeetingID, showsScope: showsScope,
-                                collapsible: answer.id != open, onCite: onCite,
-                                onCollapse: { session.expanded.remove(answer.id) },
-                                onAskAgain: session.isBusy ? nil : { session.ask(answer.question, meetings: state.meetings) })
-                    .padding(.vertical, 10)
-                } else {
-                    EarlierLine(answer: answer, showsScope: showsScope) { session.expanded.insert(answer.id) }
-                }
+                AnswerBlock(answer: answer, currentMeetingID: currentMeetingID, showsScope: showsScope,
+                            onCite: onCite,
+                            onAskAgain: session.isBusy ? nil : { session.ask(answer.question, meetings: state.meetings) })
             }
             if let question = session.pending {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 14) {
                     QuestionLine(text: question)
                     pendingBody
                 }
-                .padding(.vertical, 10)
             }
             Color.clear.frame(height: 1).id(Self.bottom)
         }
@@ -461,121 +468,69 @@ struct AskThread: View {
     }
 }
 
-/// The question, quietly, above Earl's answer.
+/// Your question, as your bubble on the right (as in the conversation).
 private struct QuestionLine: View {
     let text: String
     var scope: String?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .trailing, spacing: 4) {
             Text(text)
-                .font(.paperLabel)
-                .foregroundStyle(Paper.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
+                .font(.paperBody)
+                .lineSpacing(2)
+                .foregroundStyle(Paper.onColor)
                 .textSelection(.enabled)
-            if let scope { Text("· " + scope).font(.system(size: 13)).foregroundStyle(Paper.inkMuted) }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 8)
+                .background(Paper.you, in: UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16,
+                                                                 bottomTrailingRadius: 4, topTrailingRadius: 16,
+                                                                 style: .continuous))
+            if let scope { Text(scope).font(.system(size: 13)).foregroundStyle(Paper.inkMuted) }
         }
-        .padding(.trailing, 28) // clear of the close button
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.leading, 80)
     }
 }
 
-/// An earlier question, folded to one line; click to open it.
-private struct EarlierLine: View {
-    let answer: EarlAnswer
-    var showsScope = false
-    var action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .imageScale(.small)
-                    .foregroundStyle(Paper.inkMuted)
-                Text(answer.question)
-                    .font(.system(size: 14))
-                    .foregroundStyle(hovering ? Paper.ink : Paper.inkMuted)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text(when)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Paper.inkMuted)
-                    .opacity(hovering ? 1 : 0)
-            }
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .padding(.trailing, 28)
-    }
-
-    private var when: String {
-        let scope = showsScope ? AnswerBlock.scopeName(answer.scope).map { $0 + " · " } ?? "" : ""
-        return scope + answer.date.formatted(.relative(presentation: .named))
-    }
-}
-
-/// One answered question: the question, then Earl. Copy on hover.
+/// One exchange: your question, then Earl's answer, which you can select,
+/// with Copy (and Ask again when the notes didn't say) under it.
 struct AnswerBlock: View {
     @EnvironmentObject private var state: AppState
     let answer: EarlAnswer
     var currentMeetingID: String?
     var showsScope = false
-    /// An earlier answer opened by hand: clicking the question folds it.
-    var collapsible = false
     var onCite: (Citation) -> Void
-    var onCollapse: () -> Void = {}
     /// Offered under "The notes don't say.": an older answer may predate a
     /// better Earl, or the question may read better asked again.
     var onAskAgain: (() -> Void)?
 
-    @State private var hovering = false
     @State private var copied = false
 
     static let foundLead = "Here's what I have —"
     static let notFoundLead = "The notes don't say."
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                if collapsible {
-                    Button(action: onCollapse) {
-                        QuestionLine(text: answer.question, scope: showsScope ? Self.scopeName(answer.scope) : nil)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    QuestionLine(text: answer.question, scope: showsScope ? Self.scopeName(answer.scope) : nil)
-                }
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            QuestionLine(text: answer.question, scope: showsScope ? Self.scopeName(answer.scope) : nil)
             EarlReplies(lead: answer.notFound == true ? Self.notFoundLead : Self.foundLead) {
                 AnswerText(text: answer.text, citations: answer.citations, currentMeetingID: currentMeetingID,
                            onCite: onCite)
-                if answer.notFound == true, let onAskAgain {
-                    Button("Ask again", action: onAskAgain)
-                        .buttonStyle(.paperSecondary)
-                        .padding(.top, 6)
+                HStack(spacing: 16) {
+                    Button { copy() } label: {
+                        Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    }
+                    .help("Copy the answer as text")
+                    if answer.notFound == true, let onAskAgain {
+                        Button(action: onAskAgain) { Label("Ask again", systemImage: "arrow.clockwise") }
+                    }
                 }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if hovering {
-                    Button(copied ? "Copied" : "Copy") { copy() }
-                        .buttonStyle(.plain)
-                        .font(.paperLabel)
-                        .foregroundStyle(Paper.ink)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-                        .background(Paper.card, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Paper.hairline))
-                        .offset(y: 14)
-                        .transition(.opacity)
-                }
+                .buttonStyle(.plain)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Paper.inkMuted)
+                .padding(.top, 8)
             }
         }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
     /// "Daily KICC series"; nil for one meeting or all of them.
@@ -593,6 +548,7 @@ struct AnswerBlock: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(plain, forType: .string)
         copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { copied = false }
     }
 }
 
@@ -666,6 +622,7 @@ struct AnswerText: View {
             .lineSpacing(4)
             .foregroundStyle(Paper.ink)
             .tint(Paper.ink)
+            .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
     }

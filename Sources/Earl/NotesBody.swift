@@ -109,6 +109,7 @@ struct NotesBody: View {
     let briefed: Int
     let query: String
     let wide: Bool
+    var railWidth: CGFloat = 320
     var interactive = true
     var onPlay: ((Turn) -> Void)?
     /// Opens the conversation at a turn (when there's no audio to play it).
@@ -118,10 +119,28 @@ struct NotesBody: View {
     var body: some View {
         let words = PageWords(language: meeting.info.language)
         let kind = meeting.info.notesKind.flatMap(MeetingKind.init(rawValue:)) ?? .general
+        // What happened on the left; what's still open goes right, with who owes what.
         let items = NoteLayout.items(notes, skippingSummary: notes.topics.isEmpty ? notes.summary.count : briefed)
+            .filter { $0.kind != .open }
+        let open = NoteLayout.items(notes, skippingSummary: notes.summary.count).filter { $0.kind == .open }
         let groups = notes.topics.isEmpty ? NoteLayout.byKind(items, words: words, kind: kind)
             : NoteLayout.byTopic(items, topics: notes.topics, duration: meeting.info.duration, rest: words.also)
-        let people = !notes.todos.isEmpty
+        let people = !notes.todos.isEmpty || !open.isEmpty
+        let rail = VStack(alignment: .leading, spacing: 30) {
+            if !notes.todos.isEmpty {
+                PeopleColumn(meeting: meeting, notes: notes, query: query, interactive: interactive, onPlay: onPlay)
+            }
+            if !open.isEmpty {
+                section(words.stillOpen, start: nil, length: nil) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(open) { item in
+                            NoteLine(meeting: meeting, item: item, query: query, interactive: interactive,
+                                     onPlay: onPlay, onShow: onShow)
+                        }
+                    }
+                }
+            }
+        }
         let left = VStack(alignment: .leading, spacing: 26) {
             if !notes.rounds.isEmpty {
                 section(words.roundTable, start: nil, length: nil) {
@@ -140,16 +159,13 @@ struct NotesBody: View {
             }
         }
         if wide && people {
-            HStack(alignment: .top, spacing: 44) {
+            HStack(alignment: .top, spacing: 48) {
                 left.frame(maxWidth: .infinity, alignment: .topLeading)
-                PeopleColumn(meeting: meeting, notes: notes, query: query, interactive: interactive, onPlay: onPlay)
-                    .frame(width: 300, alignment: .topLeading)
+                rail.frame(width: railWidth, alignment: .topLeading)
             }
         } else {
             VStack(alignment: .leading, spacing: 30) {
-                if people {
-                    PeopleColumn(meeting: meeting, notes: notes, query: query, interactive: interactive, onPlay: onPlay)
-                }
+                if people { rail }
                 left
             }
         }
@@ -540,18 +556,43 @@ struct MeetingStrip: View {
                     }
                 }
                 .frame(height: Self.height)
-                HStack {
-                    Text("0:00")
-                    Spacer()
-                    Text(Meeting.timestamp(duration))
+                // The start, each topic where it begins (when its name fits), the end.
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    ZStack(alignment: .topLeading) {
+                        Text("0:00").monospacedDigit()
+                        ForEach(Array(labels(width: w).enumerated()), id: \.offset) { _, label in
+                            Text(label.title)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(width: label.width, alignment: .leading)
+                                .offset(x: label.x)
+                        }
+                        Text(Meeting.timestamp(duration)).monospacedDigit()
+                            .frame(width: w, alignment: .trailing)
+                    }
                 }
+                .frame(height: 16)
                 .font(.system(size: 13, weight: .semibold))
-                .monospacedDigit()
                 .foregroundStyle(Paper.inkMuted)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The meeting, \(meeting.durationText): \(marks.count) marked moments")
+    }
+
+    /// Topic names under the strip: from where the topic starts to just
+    /// before the next one (or the end time), when at least a short word fits.
+    private func labels(width: CGFloat) -> [(title: String, x: CGFloat, width: CGFloat)] {
+        let ends: CGFloat = 56 // room for "0:00" and the end time
+        var out: [(String, CGFloat, CGFloat)] = []
+        for (i, t) in topics.enumerated() {
+            let x = max(ends, CGFloat(t.start / duration) * width)
+            let next = i + 1 < topics.count ? CGFloat(topics[i + 1].start / duration) * width : width - ends - 8
+            let room = next - x - 10
+            if room >= 44 { out.append((t.title, x, room)) }
+        }
+        return out
     }
 
     /// Marks closer than a mark's width become one: decided over taken on over asked.

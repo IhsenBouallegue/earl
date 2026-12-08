@@ -312,6 +312,8 @@ struct FrontPage: View {
     let query: String
     /// Two columns fit.
     let wide: Bool
+    /// N-1: the right column's width (who owes what, still open).
+    var railWidth: CGFloat = 320
     /// The widest the page reads; nil fills the column.
     var measure: CGFloat?
     /// How it was recorded and its files, at the foot of the page.
@@ -353,7 +355,10 @@ struct FrontPage: View {
                     .settleIn(0, settled)
                 if heard {
                     CastRow(meeting: meeting, interactive: job == nil)
-                        .padding(.bottom, 18)
+                        .padding(.bottom, 14)
+                        .settleIn(1, settled)
+                    // Who's who sits with the faces it asks about, not in the middle of the notes.
+                    WhosWhoCard(meeting: meeting, interactive: job == nil, onClip: onClip).id(meeting.id)
                         .settleIn(1, settled)
                 }
                 if job == nil, let strip = strip(notes) { // N-1
@@ -366,11 +371,6 @@ struct FrontPage: View {
                     .padding(.bottom, 26)
                     .settleIn(2, settled)
                     .environment(\.notesArrival, arrival)
-                if heard {
-                    // W-1, after "In short": the summary leads, Earl's question follows.
-                    WhosWhoCard(meeting: meeting, interactive: job == nil, onClip: onClip).id(meeting.id)
-                        .settleIn(3, settled)
-                }
                 if !notes.since.isEmpty { // S-1
                     SinceLastTime(meeting: meeting, items: notes.since, query: query, interactive: job == nil)
                         .padding(.bottom, 30)
@@ -378,7 +378,7 @@ struct FrontPage: View {
                 }
                 if !notes.isEmpty {
                     NotesBody(meeting: meeting, notes: notes, briefed: FrontPageNotes.briefing(notes.summary).count,
-                              query: query, wide: wide, interactive: job == nil, onPlay: onPlay, onShow: onShow,
+                              query: query, wide: wide, railWidth: railWidth, interactive: job == nil, onPlay: onPlay, onShow: onShow,
                               onSeek: player == nil ? nil : onSeek)
                         .id(meeting.id) // a group opened on one meeting stays closed on the next
                         .settleIn(4, settled)
@@ -775,7 +775,31 @@ struct CastRow: View {
     @ViewBuilder
     private func chip(_ member: CastMember) -> some View {
         let unconfirmed = if case .guess = member.label { true } else { false }
-        let content = HStack(spacing: 6) {
+        let content = VStack(alignment: .leading, spacing: 5) {
+            chipFace(member, unconfirmed: unconfirmed)
+            // N-1: how much of the talking was theirs, in their colour.
+            if let share = shares[member.id] {
+                Capsule().fill(VoicePalette.voice(for: member.look).face)
+                    .frame(width: max(4, 120 * share), height: 3)
+                    .accessibilityHidden(true)
+            }
+        }
+        .help(shares[member.id].map { "\(Int(($0 * 100).rounded())) % of the talking" + (member.help.map { " · " + $0 } ?? "") }
+              ?? member.help ?? "")
+        chipWrap(member, content: content, unconfirmed: unconfirmed)
+    }
+
+    /// Each voice's share of the talking, when there are several.
+    private var shares: [String: Double] {
+        var seconds: [String: Double] = [:]
+        for turn in meeting.turns { seconds[turn.speakerID ?? turn.speaker, default: 0] += max(0, turn.end - turn.start) }
+        let total = seconds.values.reduce(0, +)
+        guard seconds.count >= 2, total > 0 else { return [:] }
+        return seconds.mapValues { $0 / total }
+    }
+
+    private func chipFace(_ member: CastMember, unconfirmed: Bool) -> some View {
+        HStack(spacing: 6) {
             SpeakerAvatar.badge(member.look, size: 24, unconfirmed: unconfirmed)
             switch member.label {
             case .name(let n):
@@ -788,7 +812,10 @@ struct CastRow: View {
         }
         .lineLimit(1)
         .fixedSize()
-        .help(member.help ?? "")
+    }
+
+    @ViewBuilder
+    private func chipWrap(_ member: CastMember, content: some View, unconfirmed: Bool) -> some View {
         if interactive, let id = member.speakerID, !member.isYou {
             Button {
                 if unconfirmed { asking = asking == id ? nil : id } else { naming = id }
@@ -1185,6 +1212,9 @@ struct PersonLabel: View {
     let owner: String?
     var fallback: String?
 
+    @State private var naming = false
+    @State private var hovering = false
+
     var body: some View {
         let mine = ActionItems.isMine(owner: owner, userName: Prefs.userName)
         let speaker = owner.flatMap { FrontPageMatch.speaker(for: $0, in: meeting.speakers) }
@@ -1203,6 +1233,20 @@ struct PersonLabel: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(mine ? Paper.youText : owner == nil ? Paper.inkMuted : Paper.ink)
                 .lineLimit(1)
+            // A voice nobody has named: ask right here, where its to-dos are.
+            if let speaker, (speaker.name ?? "").isEmpty || speaker.isGuess {
+                Button { naming = true } label: {
+                    Text(speaker.isGuess ? "is this right?" : "who is this?")
+                        .font(.system(size: 13))
+                        .foregroundStyle(hovering ? Paper.ink : Paper.inkMuted)
+                        .underline(hovering, color: Paper.inkMuted)
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .popover(isPresented: $naming, arrowEdge: .bottom) {
+                    SpeakerNamePopover(meeting: meeting, speakerID: speaker.id) { naming = false }
+                }
+            }
         }
         .help(speaker?.name ?? owner ?? "")
     }
