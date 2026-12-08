@@ -43,7 +43,7 @@ struct LiveTranscriptSettings: View {
             Text("Shows what's said during the call, on the Neural Engine. Not saved; the transcript is written after the call.")
                 .font(.settingsNote).foregroundStyle(Paper.inkMuted)
             ModelRow(slot: downloads.slot(model), title: NemotronStream.Model.displayName,
-                     detail: "Speech to text while recording, any language", size: NemotronStream.Model.approxSize,
+                     detail: "Speech to text while recording; finds the language on its own", size: NemotronStream.Model.approxSize,
                      trashHelp: "Move the live transcript model to the Trash") {
                 // Downloading it is asking for it: switch it on.
                 downloads.download(model) { error in if error == nil { on = true } }

@@ -472,11 +472,15 @@ private final class DemoRunner {
                     LiveFace(voice: 2, label: "Speaker 3", seconds: 94, isActive: false)],
             meSeconds: 318, meTalking: false, micIsEcho: false, mouthVoice: 1,
             // U-4: the chat band's last few turns; Speaker 2 is still talking.
-            turns: [LiveTurn(id: 1, voice: 1, start: 1290, end: 1318),
-                    LiveTurn(id: 2, voice: 0, start: 1320, end: 1362),
-                    LiveTurn(id: 3, voice: -1, start: 1364, end: 1376),
-                    LiveTurn(id: 4, voice: 2, start: 1378, end: 1381),
-                    LiveTurn(id: 5, voice: 1, start: 1383, end: 1412)],
+            // L-1: with the live transcript on, each turn carries its words.
+            turns: [Self.said(LiveTurn(id: 1, voice: 1, start: 1290, end: 1318),
+                              "Then let's move the review to Friday, once the numbers are in."),
+                    Self.said(LiveTurn(id: 2, voice: 0, start: 1320, end: 1362),
+                              "Friday works. I'll ask Priya to send the draft by Thursday noon, so everyone has a day to read it before we meet."),
+                    Self.said(LiveTurn(id: 3, voice: -1, start: 1364, end: 1376), "I can take the pricing section."),
+                    Self.said(LiveTurn(id: 4, voice: 2, start: 1378, end: 1381), "Sounds good."),
+                    Self.said(LiveTurn(id: 5, voice: 1, start: 1383, end: 1412),
+                              "Great. One more thing on the launch checklist: support needs the FAQ before")],
             turnOpen: true))
         state.selection = .meeting(meeting.id)
         try await body()
@@ -484,6 +488,12 @@ private final class DemoRunner {
         state.demoRecording(nil)
         state.calendar.showDemo(events: [events.next], calendars: state.calendar.calendars)
         try remove(meeting.id)
+    }
+
+    private static func said(_ turn: LiveTurn, _ text: String) -> LiveTurn {
+        var turn = turn
+        turn.text = text
+        return turn
     }
 
     private func remove(_ id: String) throws {

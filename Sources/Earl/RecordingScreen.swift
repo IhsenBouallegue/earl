@@ -75,6 +75,7 @@ struct RecordingView: View {
 struct LiveChatBand: View {
     @ObservedObject var stage: LiveStage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(Prefs.Key.liveTranscript, store: Prefs.defaults) private var liveTranscript = false // L-1
 
     /// About what fits in the band; older turns are dropped, not scrolled.
     private static let visible = 4
@@ -83,7 +84,7 @@ struct LiveChatBand: View {
         let turns = Array(stage.turns.suffix(Self.visible))
         ZStack {
             if turns.isEmpty {
-                Text("Turns appear here as people talk.")
+                Text(liveTranscript ? "What people say appears here." : "Turns appear here as people talk.")
                     .font(.system(size: 14))
                     .foregroundStyle(Paper.inkMuted)
             } else {
@@ -121,12 +122,32 @@ struct LiveChatBand: View {
     }
 }
 
-/// One turn: the face, a bubble in the voice's colour holding a dot per few
-/// seconds (or typing dots while the turn goes on), and the length on hover.
+/// One turn: the face, a bubble in the voice's colour holding what was said
+/// (L-1) or a dot per few seconds, typing dots while the turn goes on, and
+/// the length on hover.
 struct LiveTurnRow: View {
     var turn: LiveTurn
     var name: String
     var talking: Bool
+
+    enum Content: Equatable {
+        case dots(Int)
+        case text(String)
+    }
+
+    /// The tail of a turn that fits two lines of the band.
+    static let maxCharacters = 140
+
+    /// The live text's last `maxCharacters`, cut at a word with "…" in front;
+    /// dots when there is no text (live transcript off or still loading).
+    static func content(for turn: LiveTurn) -> Content {
+        let text = turn.text.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return .dots(LiveTurn.dots(for: turn.seconds)) }
+        guard text.count > maxCharacters else { return .text(text) }
+        var tail = text.suffix(maxCharacters)
+        if let space = tail.firstIndex(of: " ") { tail = tail[tail.index(after: space)...] }
+        return .text("…" + tail)
+    }
 
     @State private var hovering = false
 
@@ -153,9 +174,10 @@ struct LiveTurnRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(talking ? StageFormat.talking(LiveFace(voice: turn.voice, label: name, seconds: turn.seconds,
-                                                                     isActive: true))
-                                    : "\(name), \(StageFormat.talk(turn.seconds))")
+        .accessibilityLabel(turn.text.isEmpty
+            ? (talking ? StageFormat.talking(LiveFace(voice: turn.voice, label: name, seconds: turn.seconds, isActive: true))
+                       : "\(name), \(StageFormat.talk(turn.seconds))")
+            : "\(name): \(turn.text)")
     }
 
     private var face: some View {
@@ -166,12 +188,25 @@ struct LiveTurnRow: View {
         let shape = RoundedRectangle(cornerRadius: Paper.Radius.bubble, style: .continuous)
         let ink = turn.isMe ? Paper.onColor : voice.text
         return Group {
-            if talking {
-                TypingDots(color: ink)
-            } else {
-                HStack(spacing: 7) {
-                    ForEach(0..<LiveTurn.dots(for: turn.seconds), id: \.self) { _ in
-                        Circle().fill(ink).frame(width: 5, height: 5)
+            switch Self.content(for: turn) {
+            case .text(let text): // L-1
+                HStack(alignment: .lastTextBaseline, spacing: 8) {
+                    Text(text)
+                        .font(.system(size: 15))
+                        .foregroundStyle(ink)
+                        .lineLimit(2)
+                        .truncationMode(.head)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if talking { TypingDots(color: ink) }
+                }
+            case .dots(let count):
+                if talking {
+                    TypingDots(color: ink)
+                } else {
+                    HStack(spacing: 7) {
+                        ForEach(0..<count, id: \.self) { _ in
+                            Circle().fill(ink).frame(width: 5, height: 5)
+                        }
                     }
                 }
             }
