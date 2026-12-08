@@ -180,6 +180,45 @@ since the Q-1 to Q-3 changes are counted apart where it matters.
 - FluidAudio is linked with its `Diarizer` trait only (diarization became a
   trait in 0.18).
 
+## Live transcript (L-1, Nemotron streaming 1120 ms), December 2026
+
+`tools/lab.sh live nemotron,nemotron:de-DE --set all`: four synthetic meetings
+(seed 1) and four real German/English meetings (temporary copies), fed in 100 ms
+slices, M3 Max. `auto` is the multilingual model, `de-DE` the Latin one with
+German forced.
+
+| Set | Engine | Words lost | Ultra words found | RTF | Lag p50 / p95 | CPU s per audio min |
+|---|---|---|---|---|---|---|
+| clean | auto | 3.9 % | – | 0.03 | 0.87 / 1.45 s | 4.1 |
+| realistic | auto | 8.8 % | – | 0.03 | 0.89 / 1.47 s | 3.8 |
+| german | auto | 38.9 % | – | 0.03 | 0.91 / 1.53 s | 3.7 |
+| | de-DE | 42.1 % | – | 0.02 | 0.90 / 1.56 s | 1.8 |
+| mixed | auto | 29.3 % | – | 0.02 | 0.89 / 1.51 s | 3.7 |
+| | de-DE | 48.6 % | – | 0.02 | 0.88 / 1.53 s | 1.9 |
+| real, 4 meetings | auto | – | 72–92 % | 0.03 | 0.84–0.95 / 1.47–1.73 s | 3.6–4.2 |
+| | de-DE | – | 22–89 % | 0.02–0.04 | 0.83–1.12 / 1.46–6.04 s | 1.8–2.5 |
+
+The gate, with `auto`:
+
+| Check | Bar | Result |
+|---|---|---|
+| p95 lag | ≤ 2.5 s | 1.45–1.73 s, pass |
+| RTF per track | ≤ 0.1 | 0.02–0.03, pass |
+| German: `auto` against `de-DE` | within 3 points | `auto` better: 38.9 % against 42.1 % lost; Ultra words found within 0.8 points on the three German meetings, pass |
+| English speaker in `mixed` | written in English | 9.9 % of their words lost (`de-DE` 62.6 %; Whisper after the call 6.6 %), pass |
+| Memory over the longest meeting | flat | +3.7 MB, pass |
+
+- `de-DE` fails on English: an English real meeting kept 22 % of Ultra's words
+  with a 6 s p95 lag. `auto` is the only setting worth shipping.
+- Live text loses more than the after-call engines (german 38.9 % against
+  Whisper 23.7 % and Parakeet 19.5 %; mixed 29.3 % against 22.7 % and 15.3 %),
+  most of it in overlapping speech (76 % of german's lost words). On real
+  meetings it finds 72–92 % of Ultra's words, so it is a caption, not a
+  replacement for the transcript.
+- `auto` costs twice the CPU of `de-DE`, still about 6–7 % of one core per
+  track. Energy on a real call is measured in Task 6.
+- Quiet resets (3 s) happen 16–108 times per meeting without hurting lag.
+
 ## Speaker separation (R2-2, FluidAudio 0.17.1)
 
 Measured with `tools/lab.sh speakers pyannote --presets clean,realistic,german,hard --seeds 1,…,9`
