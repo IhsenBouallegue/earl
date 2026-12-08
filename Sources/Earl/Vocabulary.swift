@@ -57,7 +57,7 @@ struct VocabularySettings: View {
 
     private func countText(_ n: Int) -> String {
         switch n {
-        case 0: return "No terms yet. Whisper is winging it."
+        case 0: return "None yet."
         case 1: return "1 term"
         default: return "\(n) terms"
         }

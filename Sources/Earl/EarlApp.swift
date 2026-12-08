@@ -42,6 +42,7 @@ struct EarlApp: App {
             MenuBarPanel()
                 .environmentObject(state)
                 .environmentObject(state.engine)
+                .tint(Paper.accent)
         } label: {
             MenuBarLabel()
                 .environmentObject(state)
@@ -52,6 +53,7 @@ struct EarlApp: App {
             MeetingsView()
                 .environmentObject(state)
                 .environmentObject(state.engine)
+                .tint(Paper.accent)
         }
         .defaultSize(width: 1180, height: 760) // U-3
         // No title bar or toolbar, so the paper itself moves the window.
@@ -68,6 +70,7 @@ struct EarlApp: App {
         // D-2: the first-run window, Apple-style (system background, not the paper).
         Window("Set Up Earl", id: Onboarding.windowID) {
             OnboardingWindow(engine: state.engine, hasMeetings: !state.meetings.isEmpty)
+                .tint(Paper.accent)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
@@ -77,12 +80,9 @@ struct EarlApp: App {
         .restorationBehavior(.disabled)
 
         Settings {
-            ScrollView {
-                EngineView()
-                    .padding(20)
-            }
-            .paperBackground() // U-3
-            .frame(width: 640, height: 720)
+            EngineView(showsMasthead: false)
+                .tint(Paper.accent)
+                .frame(width: 1040, height: 760) // the cards and Earl's plan side by side
             .environmentObject(state)
             .environmentObject(state.engine)
         }

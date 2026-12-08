@@ -39,7 +39,9 @@ struct CallApp: Identifiable, Hashable {
     /// running app's own name (browsers).
     let shortName: String?
     let prefixes: [String]
-    var settingsLabel: String { id == "browsers" ? "Browsers (Google Meet, Teams on the web…)" : name }
+    var settingsLabel: String { name }
+    /// What the label leaves out, for its tooltip.
+    var settingsHelp: String? { id == "browsers" ? "Google Meet, Teams on the web and other calls in a browser" : nil }
 }
 
 enum CallApps {
@@ -725,91 +727,58 @@ private struct CallDetectionCard: View {
     var body: some View {
         Card(title: "Call detection",
              subtitle: "Earl notices when a call app starts using your microphone, so you don't have to remember Record.") {
-            HStack {
-                Text("When a call starts").font(.settingsRow)
-                Spacer()
-                Picker("When a call starts", selection: $startAction) {
-                    Text("Ask me").tag(CallDetectionMachine.StartAction.ask)
-                    Text("Record automatically").tag(CallDetectionMachine.StartAction.record)
-                    Text("Do nothing").tag(CallDetectionMachine.StartAction.nothing)
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-            HStack {
-                Text("When the call ends").font(.settingsRow)
-                Spacer()
-                Picker("When the call ends", selection: $endAction) {
-                    Text("Ask me").tag(CallDetectionMachine.EndAction.ask)
-                    Text("Stop automatically").tag(CallDetectionMachine.EndAction.stop)
-                    Text("Do nothing").tag(CallDetectionMachine.EndAction.nothing)
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-            Text("Some apps let go of the mic while you're muted, which is why asking is the default.")
-                .font(.settingsNote)
-                .foregroundStyle(Paper.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-
-            // R2-6
-            Toggle("Show call offers on screen", isOn: $showOnScreen)
-                .font(.settingsRow)
-            Text("A small panel in the top right corner, next to the notifications. It stays visible while you share your screen, and the people watching don't see it.")
-                .font(.settingsNote)
-                .foregroundStyle(Paper.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-
             if detector.notificationsDenied {
-                HStack {
-                    StatusLabel(kind: .attention, text: "Notifications are off, so offers only show in the menu bar.")
-                        .font(.settingsRow)
-                    Spacer()
-                    Button("Open Settings") {
+                OptionRow(label: "Notifications") {
+                    StatusLabel(kind: .attention, text: "Off: offers only in the menu bar.")
+                    Button("Turn On…") {
                         NSWorkspace.shared.open(
                             URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                     }
                     .buttonStyle(.paperSecondary)
                 }
             }
-
-            SettingsRule()
-
-            Text("Apps that count as calls").font(.settingsRowTitle)
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(CallApps.all) { app in
-                    Toggle(app.settingsLabel, isOn: binding(for: app))
+            OptionRow(label: "When a call starts") {
+                Segmented(label: "When a call starts", selection: $startAction,
+                          options: [(.ask, "Ask me"), (.record, "Record"), (.nothing, "Nothing")])
+            }
+            OptionRow(label: "When it ends") {
+                Segmented(label: "When it ends", selection: $endAction,
+                          options: [(.ask, "Ask me"), (.stop, "Stop"), (.nothing, "Keep going")])
+            }
+            // R2-6
+            SwitchRow(label: "Offer on screen", note: "Hidden from screen sharing.", isOn: $showOnScreen)
+            OptionRow(label: "Call apps") {
+                let apps = CallApps.all
+                Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 0) {
+                    ForEach(Array(stride(from: 0, to: apps.count, by: 2)), id: \.self) { i in
+                        GridRow {
+                            appCheck(apps[i])
+                            if i + 1 < apps.count { appCheck(apps[i + 1]) }
+                        }
+                    }
                 }
             }
-            .font(.settingsRow)
 
-            SettingsRule()
-
-            Text("Using the microphone right now").font(.settingsRowTitle)
-            if detector.liveInputs.isEmpty {
-                Text("Nobody. The mic is enjoying some quiet time.")
-                    .font(.settingsNote)
-                    .foregroundStyle(Paper.inkMuted)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
+            if !detector.liveInputs.isEmpty {
+                OptionRow(label: "Using the mic now") {
                     ForEach(detector.liveInputs) { app in
-                        HStack(spacing: 10) {
-                            AppIcon(app: app, size: 20)
-                            Text(app.name).font(.settingsRow)
-                            Text(app.bundleID)
-                                .font(.settingsNote.monospaced())
-                                .foregroundStyle(Paper.inkMuted)
-                                .textSelection(.enabled)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer()
-                            Text(status(app)).font(.settingsNote).foregroundStyle(Paper.inkMuted)
+                        HStack(spacing: 6) {
+                            AppIcon(app: app, size: 18)
+                            Text(app.name).font(.system(size: 15))
+                            Text(status(app)).font(.system(size: 13)).foregroundStyle(Paper.inkMuted)
                         }
+                        .help(app.bundleID)
                     }
                 }
             }
         }
         .onAppear { detector.refreshNotificationStatus() }
+    }
+
+    private func appCheck(_ app: CallApp) -> some View {
+        Toggle(app.settingsLabel, isOn: binding(for: app))
+            .toggleStyle(.bigCheck)
+            .help(app.settingsHelp ?? app.name)
     }
 
     private func status(_ app: DetectedApp) -> String {

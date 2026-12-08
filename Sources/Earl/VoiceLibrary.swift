@@ -209,33 +209,27 @@ struct VoiceSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle("Remember voices across meetings", isOn: textOnly ? .constant(false) : $remember)
-                .disabled(textOnly)
-                .help(textOnly ? "Off while “Keep only the text” is on, under Privacy."
-                               : "Voices you name are recognised in later meetings. Voice fingerprints stay on this Mac.")
+            SwitchRow(label: "Remember voices", note: textOnly ? "Off: Privacy keeps text only." : nil,
+                      isOn: textOnly ? .constant(false) : $remember, disabled: textOnly)
                 .onChange(of: remember) { _, on in
                     Prefs.voicesConsentAsked = true
                     if !on, !store.voices.isEmpty { offerForget = true }
                 }
             if (remember && !textOnly) || !store.voices.isEmpty {
-                if store.voices.isEmpty {
-                    Text("No voices yet. Name someone in a meeting and Earl will know them next time.")
-                        .font(.settingsNote)
-                        .foregroundStyle(Paper.inkMuted)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(store.voices.sorted { $0.updatedAt > $1.updatedAt }) { voice in
-                            row(voice)
-                        }
-                    }
-                    HStack {
-                        Text("Voice fingerprints stay on this Mac.")
-                            .font(.settingsNote)
+                OptionRow(label: "Known voices") {
+                    if store.voices.isEmpty {
+                        Text("None yet. Name someone in a meeting.")
+                            .font(.system(size: 14))
                             .foregroundStyle(Paper.inkMuted)
-                        Spacer()
-                        Button("Forget all voices") { confirmForgetAll = true }
-                            .buttonStyle(.paperSecondary)
-                            .controlSize(.small)
+                    } else {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(store.voices.sorted { $0.updatedAt > $1.updatedAt }) { voice in
+                                row(voice)
+                            }
+                            Button("Forget All") { confirmForgetAll = true }
+                                .buttonStyle(.paperSecondary)
+                                .padding(.top, 6)
+                        }
                     }
                 }
             }
@@ -259,13 +253,11 @@ struct VoiceSettings: View {
     }
 
     private func row(_ voice: Voice) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "waveform").foregroundStyle(Paper.inkMuted)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(voice.name).font(.settingsRowTitle)
-                Text(Self.detail(voice)).font(.settingsNote).foregroundStyle(Paper.inkMuted)
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(voice.name).font(.system(size: 15, weight: .medium))
+                Text(Self.detail(voice)).font(.system(size: 13)).foregroundStyle(Paper.inkMuted)
             }
-            Spacer()
             Button {
                 store.delete(voice.id)
             } label: {
@@ -273,9 +265,10 @@ struct VoiceSettings: View {
             }
             .buttonStyle(.borderless)
             .foregroundStyle(Paper.inkMuted)
+            .pointerStyle(.link)
             .help("Forget \(voice.name)'s voice")
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 3)
     }
 
     /// "3 samples · 2 meetings · last heard yesterday".

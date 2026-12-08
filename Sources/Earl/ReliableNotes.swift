@@ -124,7 +124,7 @@ struct NotesModelList: View {
 
     var body: some View {
         let speeds = ModelSpeed.all()
-        VStack(spacing: 2) {
+        ModelTiles {
             ForEach(models) { row($0, speed: speeds[$0.id]) }
         }
         .task(id: models.map(\.id).joined() + models.map { $0.state ?? "" }.joined()) {
@@ -138,31 +138,14 @@ struct NotesModelList: View {
         let selected = (active ?? llmModel) == model.id
         let info = details[model.id]
         let size = info.map(ModelAdvice.sizeText) ?? model.quantization
-        let context = (info?.loadedContext ?? model.loadedContextLength).map { "loaded with \($0 / 1024)k context" }
-        return ListRow(selected: selected) {
-            RadioMark(selected: selected)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(model.id).font(.settingsRowTitle)
-                    if recommended == model.id {
-                        Text("Recommended for notes")
-                            .font(.paperLabel)
-                            .foregroundStyle(Paper.ok)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Paper.ok.opacity(0.12), in: Capsule())
-                    }
-                }
-                Text([size, model.isLoaded ? context ?? "loaded" : nil].compactMap { $0 }.joined(separator: " · "))
-                    .font(.settingsNote)
-                    .foregroundStyle(Paper.inkMuted)
-                Text(speed?.text ?? "Speed untested")
-                    .font(.settingsNote)
-                    .foregroundStyle(Paper.inkMuted)
-            }
-            Spacer()
-        }
-        .onTapGesture { llmModel = model.id }
+        let context = (info?.loadedContext ?? model.loadedContextLength).map { "\($0 / 1024)k context" }
+        let facts = [speed?.text ?? "Speed untested", model.isLoaded ? context ?? "loaded" : nil].compactMap { $0 }
+        return ModelTile(name: model.id.split(separator: "/").last.map(String.init) ?? model.id,
+                         note: facts.joined(separator: " · "),
+                         size: size ?? "", installed: true, selected: selected,
+                         recommended: recommended == model.id,
+                         choose: { llmModel = model.id }, download: {})
+            .help(model.id)
     }
 }
 
@@ -180,42 +163,22 @@ struct NotesOptions: View {
     @State private var canThink = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 18) {
+            OptionRow(label: "Language") {
+                Segmented(label: "Notes language", selection: $notesLanguage,
+                          options: NotesLanguage.options.map { ($0.code, $0.code == NotesLanguage.automatic ? "As spoken" : $0.name) })
+            }
             if canThink {
-                Toggle("Let \(model.split(separator: "/").last.map(String.init) ?? model) think before writing notes",
-                       isOn: $thinking)
-                    .font(.settingsRow)
+                SwitchRow(label: "Think first", note: "Slower; rarely better.", isOn: $thinking)
                     .onChange(of: thinking) { _, on in Prefs.setNotesThinking(on, for: model) }
-                Text("Thinking takes several times longer and rarely changes who does what.")
-                    .font(.settingsNote)
-                    .foregroundStyle(Paper.inkMuted)
             }
-            HStack {
-                Text("Notes language").font(.settingsRow)
-                Spacer()
-                Picker("Notes language", selection: $notesLanguage) {
-                    ForEach(NotesLanguage.options, id: \.code) { Text($0.name).tag($0.code) }
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-            HStack {
-                Text("Model for name guessing").font(.settingsRow)
-                Spacer()
-                Picker("Model for name guessing", selection: $nameModel) {
-                    Text("Same as notes").tag("")
-                    ForEach(models) { Text($0.id).tag($0.id) }
+            OptionRow(label: "Name guessing") {
+                MenuPick(label: "Model for name guessing", selection: $nameModel, options:
+                    [("", "Same as notes")]
+                    + models.map { ($0.id, $0.id.split(separator: "/").last.map(String.init) ?? $0.id) }
                     // Keep a model that isn't listed right now selectable.
-                    if !nameModel.isEmpty && !models.contains(where: { $0.id == nameModel }) {
-                        Text(nameModel).tag(nameModel)
-                    }
-                }
-                .labelsHidden()
-                .fixedSize()
+                    + (!nameModel.isEmpty && !models.contains(where: { $0.id == nameModel }) ? [(nameModel, nameModel)] : []))
             }
-            Text("Name guessing is a short task, so a small, fast model is usually enough.")
-                .font(.settingsNote)
-                .foregroundStyle(Paper.inkMuted)
         }
         .task(id: model) {
             thinking = Prefs.notesThinking(model)

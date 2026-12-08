@@ -776,57 +776,36 @@ private struct CalendarCard: View {
     var body: some View {
         Card(title: "Calendar",
              subtitle: "Earl names recordings after the calendar event and learns who was invited. It reads your calendar on this Mac only.") {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Calendar access").font(.settingsRowTitle)
-                    Text("Read through Apple Calendar").font(.settingsNote).foregroundStyle(Paper.inkMuted)
-                }
-                Spacer()
-                permission
+            if !calendar.isAllowed {
+                OptionRow(label: "Access") { permission }
             }
-
-            Toggle("Use my calendar", isOn: useBinding)
-                .font(.settingsRow)
-
             if calendar.isAllowed && enabled && !calendar.calendars.isEmpty {
-                SettingsRule()
-                Text("Calendars to use").font(.settingsRowTitle)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(calendar.calendars) { cal in
-                        Toggle(isOn: binding(for: cal)) {
-                            HStack(spacing: 6) {
-                                Text(cal.title)
-                                if !cal.source.isEmpty { Text(cal.source).foregroundStyle(Paper.inkMuted) }
+                OptionRow(label: "Calendars") {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(calendar.calendars) { cal in
+                            Toggle(isOn: binding(for: cal)) {
+                                HStack(spacing: 6) {
+                                    Text(cal.title)
+                                    if !cal.source.isEmpty { Text(cal.source).foregroundStyle(Paper.inkMuted) }
+                                }
                             }
+                            .toggleStyle(.bigCheck)
                         }
                     }
                 }
-                .font(.settingsRow)
             }
-
-            SettingsRule()
-
-            HStack {
-                Text("Your name").font(.settingsRow)
-                Spacer()
-                TextField("Your name", text: $userName, prompt: Text("As people call you in meetings"))
+            OptionRow(label: "Your name", note: "Instead of “Me”.") {
+                TextField("Your name", text: $userName, prompt: Text("As people call you"))
                     .textFieldStyle(.roundedBorder)
+                    .controlSize(.large)
                     .frame(width: 240)
             }
-            Text("Used in summaries instead of “Me”.")
-                .font(.settingsNote)
-                .foregroundStyle(Paper.inkMuted)
-
-            SettingsRule()
-
-            Text("Work calendar missing? Add your Microsoft or Google account in System Settings → Internet Accounts.")
-                .font(.settingsNote)
-                .foregroundStyle(Paper.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Open Internet Accounts") {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")!)
+            OptionRow(label: "Accounts", note: "A work calendar missing?") {
+                Button("Add an Account…") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")!)
+                }
+                .buttonStyle(.paperSecondary)
             }
-            .buttonStyle(.paperSecondary)
         }
         .onAppear {
             calendar.refresh()
@@ -850,21 +829,6 @@ private struct CalendarCard: View {
             Button("Open Settings") { openPrivacyPane() }
                 .buttonStyle(.paperSecondary)
         }
-    }
-
-    /// Shows on only when it can work. Turning it on asks for access the first time.
-    private var useBinding: Binding<Bool> {
-        Binding(
-            get: { enabled && calendar.isAllowed },
-            set: { on in
-                enabled = on
-                guard on, !calendar.isAllowed else { calendar.refreshUpcoming(); return }
-                if calendar.status == .notDetermined {
-                    Task { await allow() }
-                } else {
-                    openPrivacyPane()
-                }
-            })
     }
 
     private func allow() async {

@@ -324,20 +324,18 @@ private struct ShortcutCard: View {
 
     var body: some View {
         Card(title: "Shortcut", subtitle: "Start and stop recording from any app.") {
-            HStack(spacing: 12) {
-                Text("Start or stop recording").font(.settingsRow)
-                Spacer()
+            OptionRow(label: "Start or stop") {
+                ShortcutRecorder(combo: combo) { shortcut.setSuspended($0) }
+                    .controlSize(.large)
                 if combo.wrappedValue != KeyCombo.defaultRecord {
                     Button("Use Default") { combo.wrappedValue = KeyCombo.defaultRecord }
                         .buttonStyle(.paperSecondary)
                 }
-                ShortcutRecorder(combo: combo) { shortcut.setSuspended($0) }
             }
             if let error = shortcut.registrationError {
-                StatusLabel(kind: .attention, text: error).font(.settingsRow)
+                StatusLabel(kind: .attention, text: error)
             }
-            SettingsRule()
-            Toggle("Play a sound", isOn: $sound)
+            SwitchRow(label: "Play a sound", isOn: $sound)
         }
     }
 }

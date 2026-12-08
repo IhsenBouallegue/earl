@@ -89,11 +89,10 @@ struct PrivacySettings: View {
 
     var body: some View {
         Card(title: "Privacy") {
-            Toggle("Keep only the text", isOn: Binding(get: { textOnly }, set: change))
-            Text(textOnly ? Self.onNote : Self.offNote)
-                .font(.settingsNote)
-                .foregroundStyle(Paper.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
+            OptionRow(label: "After transcribing", note: textOnly ? Self.onNote : keepAudio ? Self.keepNote : Self.deleteNote) {
+                Segmented(label: "After transcribing", selection: Binding(get: { keeping }, set: choose),
+                          options: [(Keeping.audio, "Keep audio"), (.noAudio, "Delete audio"), (.textOnly, "Text only")])
+            }
         }
         .alert("Keep only the text?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
             Button("Delete and Turn On", role: .destructive) {
@@ -107,14 +106,24 @@ struct PrivacySettings: View {
         }
     }
 
-    static let onNote = """
-        Audio is deleted as soon as a meeting is transcribed, and Earl keeps no voice fingerprints. \
-        Meetings can't be replayed or transcribed again, and voices aren't recognised across meetings.
-        """
-    static let offNote = """
-        Turn on to keep transcripts and notes without anyone's voice: \
-        audio goes once the transcript is ready, and no voice fingerprints are stored.
-        """
+    static let onNote = "No audio, no voice prints. No replay."
+    static let offNote = "Keep transcripts and notes, without anyone's voice."
+    static let keepNote = "About 115 MB an hour."
+    static let deleteNote = "Audio goes after transcribing."
+
+    @AppStorage(Prefs.Key.keepAudio, store: Prefs.defaults) private var keepAudio = true
+
+    enum Keeping: Hashable { case audio, noAudio, textOnly }
+
+    private var keeping: Keeping { textOnly ? .textOnly : keepAudio ? .audio : .noAudio }
+
+    private func choose(_ k: Keeping) {
+        switch k {
+        case .textOnly: change(true)
+        case .audio: change(false); keepAudio = true
+        case .noAudio: change(false); keepAudio = false
+        }
+    }
 
     private func change(_ on: Bool) {
         guard on else {

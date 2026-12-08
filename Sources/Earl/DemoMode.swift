@@ -37,9 +37,14 @@ enum DemoMode {
     @MainActor static var searchQuery: String?
     /// S-3: the meeting page opens with Ask Earl's drawer showing.
     @MainActor static var askOpen = false
+    /// Settings opens with this capability's options showing.
+    @MainActor static var settingsOpen: SettingsCapability?
 
     static let screens = ["library-meeting", "meeting-transcript", "meeting-processing", "meeting-failed", "recording",
-                          "todos", "engine", "engine-ollama", "engine-none", "empty", "menubar", "menubar-recording", "offer",
+                          "todos", "engine", "engine-tall", "engine-notes", "engine-transcript", "engine-narrow",
+                          "engine-calls", "engine-calendar", "engine-briefs", "engine-shortcut", "engine-recording",
+                          "engine-whosTalking", "engine-captions", "engine-vocabulary", "engine-speakers",
+                          "engine-privacy", "engine-storage", "engine-general", "engine-ollama", "engine-none", "empty", "menubar", "menubar-recording", "offer",
                           "components", // U-1
                           "search", // U-3
                           "brief", "series", // S-2
@@ -302,7 +307,9 @@ private final class DemoRunner {
         case "todos":
             state.selection = .todos
             try await window(name)
-        case "engine", "engine-ollama", "engine-none", "engine-builtin", "engine-builtin-downloading":
+        case "engine", "engine-tall", "engine-notes", "engine-transcript", "engine-narrow", "engine-calls", "engine-calendar", "engine-briefs",
+             "engine-shortcut", "engine-recording", "engine-whosTalking", "engine-captions", "engine-vocabulary",
+             "engine-speakers", "engine-privacy", "engine-storage", "engine-general", "engine-ollama", "engine-none", "engine-builtin", "engine-builtin-downloading":
             if name == "engine-ollama" {
                 state.engine.showDemo(
                     whisperModels: state.engine.installedModels,
@@ -328,13 +335,20 @@ private final class DemoRunner {
                                       server: Summarizer.ServerStatus(reachable: false, isLMStudio: false, models: []),
                                       meetings: state.meetings, notesBackend: .none)
             }
-            try await panel(name, width: 784) {
-                EngineView()
-                    .frame(maxWidth: 720)
-                    .padding(.horizontal, 32)
-                    .padding(.vertical, 28)
-                    .paperBackground() // U-3: as in the window
+            if name == "engine-tall" {
+                // The whole board at once, beside the plan.
+                try await panel(name, width: 940) { EngineView().frame(height: 1700).paperBackground() }
+                return
             }
+            if name == "engine-narrow" {
+                // The Settings page in a narrow space: the plan moves above the cards.
+                try await panel(name, width: 780) { EngineView().frame(height: 1400) }
+                return
+            }
+            DemoMode.settingsOpen = SettingsCapability(rawValue: String(name.dropFirst("engine-".count)))
+            state.selection = .engine
+            try await window(name)
+            DemoMode.settingsOpen = nil
         case "empty":
             let empty = home.appendingPathComponent("Empty", isDirectory: true)
             try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)

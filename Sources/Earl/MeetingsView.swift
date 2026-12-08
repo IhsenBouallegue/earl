@@ -63,18 +63,8 @@ struct MeetingsView: View {
     private var detail: some View {
         switch state.selection {
         case .engine:
-            VStack(spacing: 0) {
-                Masthead("Settings")
-                ScrollView {
-                    EngineView(showsMasthead: false)
-                        .frame(maxWidth: 720, alignment: .leading)
-                        .padding(.horizontal, Paper.Space.pageX)
-                        .padding(.top, PageGrid.top)
-                        .padding(.bottom, PageGrid.bottom)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .navigationTitle("")
+            EngineView()
+                .navigationTitle("")
         case .todos: // R3-2
             TodosView(reminders: state.reminders)
         case .series(let key): // S-2

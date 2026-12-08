@@ -39,19 +39,19 @@ struct SpeakerSettings: View {
     var body: some View {
         Card(title: "Speakers",
              subtitle: "Earl tells the voices on the call apart, so the transcript says who said what instead of one big Them.") {
-            Toggle("Tell voices apart", isOn: $separate)
             if separate {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle("Also separate voices on my microphone (people in the room with you)", isOn: $separateMic)
-                    GuessNamesToggle() // R2-3
-                    ModelLine(slot: downloads.slot(FluidModel.speakers), name: "Speaker model", size: Diarizer.approxSize)
-                        .help(Diarizer.modelDetail)
-                }
-                .padding(.leading, 20)
+                GuessNamesToggle() // R2-3
             }
-            // R3-3: outside the switch above, so stored voices can always be deleted.
-            SettingsRule()
+            // R3-3: whatever the switch, so stored voices can always be deleted.
             VoiceSettings()
+            if separate {
+                SwitchRow(label: "People in the room", note: "Split voices on your mic too.", isOn: $separateMic)
+                OptionRow(label: "Model") {
+                    SlotModelTile(slot: downloads.slot(FluidModel.speakers), name: "Speaker model",
+                                  note: "Tells voices apart after the call.", size: Diarizer.approxSize)
+                        .frame(width: 260)
+                }
+            }
         }
         .onAppear { downloads.slot(FluidModel.speakers).refresh() }
     }

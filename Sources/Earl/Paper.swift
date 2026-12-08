@@ -76,6 +76,9 @@ enum PaperTones {
     static let ticketDash = Tone(0xd3c29f, dark: 0x5a4a38)
     /// Text on red and blue fills.
     static let onColor = Tone(0xffffff, dark: 0xffffff)
+    /// The tint for system controls (switches, segmented controls, selection):
+    /// a warm orange that belongs on the paper, instead of the system blue.
+    static let accent = Tone(0xd2691e, dark: 0xf08a4b)
 }
 
 /// Earl's colours, each following light and dark.
@@ -101,6 +104,7 @@ enum Paper {
     static let earlCream = PaperTones.earlCream.color
     static let ticketDash = PaperTones.ticketDash.color
     static let onColor = PaperTones.onColor.color
+    static let accent = PaperTones.accent.color
 
     /// DESIGN.md `rounded.*`.
     enum Radius {

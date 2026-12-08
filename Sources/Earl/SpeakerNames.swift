@@ -299,7 +299,6 @@ struct GuessNamesToggle: View {
     @AppStorage(Prefs.Key.guessSpeakerNames, store: Prefs.defaults) private var guess = true
 
     var body: some View {
-        Toggle("Guess names from the conversation", isOn: $guess)
-            .help("After transcribing, the local AI suggests names from how people address each other.")
+        SwitchRow(label: "Guess names", isOn: $guess)
     }
 }

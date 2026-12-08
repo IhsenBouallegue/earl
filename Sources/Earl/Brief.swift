@@ -421,20 +421,6 @@ final class BriefNudger {
 
 // MARK: - Settings
 
-/// Settings → Calls: the nudge before a series meeting.
-struct BriefSettings: View {
-    @AppStorage(Prefs.Key.briefNudge, store: Prefs.defaults) private var nudge = true
-
-    var body: some View {
-        Card(title: "Briefs",
-             subtitle: "Before a meeting you've had before, Earl gathers what's still open from the last ones.") {
-            Toggle("Brief me 10 minutes before a meeting in a series", isOn: $nudge)
-                .font(.settingsRow)
-                .onChange(of: nudge) { _, _ in BriefNudger.shared.evaluate() }
-        }
-    }
-}
-
 extension Brief {
     /// "Done: Tom sent the patch list." → "Tom sent the patch list."
     static func doneText(_ bullet: String) -> String {

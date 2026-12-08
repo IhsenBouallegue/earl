@@ -215,21 +215,29 @@ struct Card<Content: View>: View {
     var subtitle: String?
     @ViewBuilder var content: Content
 
+    /// Inside an open Settings card the card already names it: just the content.
+    @Environment(\.settingsDetail) private var inDetail
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if title != nil || subtitle != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let title { Text(title).font(.paperTitle).foregroundStyle(Paper.ink) }
-                    if let subtitle {
-                        Text(subtitle).font(.system(size: 14)).foregroundStyle(Paper.inkMuted)
-                            .fixedSize(horizontal: false, vertical: true)
+        if inDetail {
+            VStack(alignment: .leading, spacing: 20) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                if title != nil || subtitle != nil {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let title { Text(title).font(.paperTitle).foregroundStyle(Paper.ink) }
+                        if let subtitle {
+                            Text(subtitle).font(.system(size: 14)).foregroundStyle(Paper.inkMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
+                content
             }
-            content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surface()
     }
 }
 

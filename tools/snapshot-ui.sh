@@ -22,7 +22,12 @@ Screens:
   meeting-failed      A meeting that failed to process
   recording           The recording screen with the live speaker stage
   todos               The To-dos page (yours, everyone else, done)
-  engine              Under the Hood, full height
+  engine              Settings: the capability tiles and Earl's plan
+  engine-narrow       Settings in a narrow space: the plan above the cards
+  engine-tall         Settings, the whole board at the main window's width
+  engine-<capability> Settings with one tile open: calls, calendar, briefs,
+                      shortcut, recording, whosTalking, captions, transcript,
+                      vocabulary, speakers, notes, privacy, storage, general
   engine-ollama       D-3: the same with Ollama writing the notes
   engine-none         D-3: the same with nothing to write notes yet (the
                       built-in note writer offered for download)
