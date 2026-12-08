@@ -44,10 +44,14 @@ package struct RecognitionContext {
 package struct RecognizedTrack {
     package var phrases: [Phrase]
     package var language: String?
+    /// Who spoke when, from an engine that tells voices apart itself
+    /// (`RecognizerTraits.findsSpeakers`); nil otherwise.
+    package var speakers: Diarization?
 
-    package init(phrases: [Phrase], language: String?) {
+    package init(phrases: [Phrase], language: String?, speakers: Diarization? = nil) {
         self.phrases = phrases
         self.language = language
+        self.speakers = speakers
     }
 }
 
@@ -61,12 +65,16 @@ package struct RecognizerTraits {
     package var alwaysWordLevel: Bool
     /// "GPU", "Neural Engine", …
     package var runsOn: String
+    /// Tells voices apart in the same pass and returns them in
+    /// `RecognizedTrack.speakers`; the pipeline then skips the separator.
+    package var findsSpeakers: Bool
 
-    package init(takesVocabulary: Bool, findsLanguage: Bool, alwaysWordLevel: Bool, runsOn: String) {
+    package init(takesVocabulary: Bool, findsLanguage: Bool, alwaysWordLevel: Bool, runsOn: String, findsSpeakers: Bool = false) {
         self.takesVocabulary = takesVocabulary
         self.findsLanguage = findsLanguage
         self.alwaysWordLevel = alwaysWordLevel
         self.runsOn = runsOn
+        self.findsSpeakers = findsSpeakers
     }
 }
 

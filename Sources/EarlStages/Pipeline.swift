@@ -102,18 +102,20 @@ package struct Pipeline {
                 speakerNote = SilentTrack.note
                 wanted = nil
             }
-            if let d = wanted, !d.isReady {
+            // An engine that finds speakers itself stands in for the separator.
+            let ownSpeakers = wanted != nil && recognizer.traits.findsSpeakers
+            if !ownSpeakers, let d = wanted, !d.isReady {
                 LogFile(log).write("Speaker model not downloaded; voices on \(speaker) not separated.")
                 speakerNote = "Not separated: the speaker model isn't downloaded."
                 wanted = nil
             }
-            let separator = wanted
+            let separator = ownSpeakers ? nil : wanted
             // Q-1: word-level timing isn't just for diarization any more —
             // without it, an undiarized "Me" segment can run for minutes (VAD
             // hands whisper the whole quiet-free stretch) and `buildTurns`
             // stamps all of it at the start, cutting the other side's
             // sentences in half.
-            let wordLevel = separator != nil || speaker == "Me" || recognizer.traits.alwaysWordLevel
+            let wordLevel = wanted != nil || speaker == "Me" || recognizer.traits.alwaysWordLevel
             // Diarization runs on the Neural Engine alongside whisper on the GPU;
             // on an hour of audio that took 136 s instead of 200 s one after the other.
             async let diarized: (result: Result<Diarization, Error>, seconds: Double)? = {
@@ -130,11 +132,13 @@ package struct Pipeline {
             let recognized = try await recognizer.recognize(pcm, track: track, speaker: speaker, wordLevel: wordLevel,
                                                             context: context, onEvent: onEvent)
             let parsed: (turns: [Turn], language: String?)
-            if separator != nil {
+            if wanted != nil {
                 let words = recognized
                 parsed = (words.phrases.map(\.turn), words.language)
                 await onEvent(.diarizing(speaker: speaker))
-                let (outcome, seconds) = await diarized!
+                let (outcome, seconds): (Result<Diarization, Error>, Double) = ownSpeakers
+                    ? (recognized.speakers.map { .success($0) } ?? .failure(PipelineError.message("\(recognizer.name) returned no speakers.")), 0)
+                    : await diarized!
                 do {
                     let result = try outcome.get()
                     diarizationSeconds = (diarizationSeconds ?? 0) + seconds
@@ -169,7 +173,8 @@ package struct Pipeline {
         let turns = Self.buildTurns(from: segments, youSpans: echo?.result?.youSpans)
         let numbered = SpeakerAssignment.number(turns, voices: voices)
         return PipelineOutput(turns: numbered.turns, language: lang, speakers: numbered.speakers,
-                      speakerModel: diarizationSeconds == nil ? nil : separator?.name,
+                      speakerModel: diarizationSeconds == nil ? nil
+                          : recognizer.traits.findsSpeakers ? recognizer.name : separator?.name,
                       diarizationSeconds: diarizationSeconds, speakerNote: speakerNote,
                       echoRemovedSeconds: echo.map { $0.result?.removedSeconds ?? 0 })
     }

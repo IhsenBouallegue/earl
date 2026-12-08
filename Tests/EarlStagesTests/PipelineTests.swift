@@ -14,14 +14,19 @@ struct PipelineTests {
         var ready = true
         var language: String?
         let script: [String: (text: String, start: Double, end: Double)]
+        /// Set for an engine that tells voices apart itself.
+        let speakers: Diarization?
 
-        init(script: [String: (text: String, start: Double, end: Double)], language: String? = nil) {
+        init(script: [String: (text: String, start: Double, end: Double)], language: String? = nil, speakers: Diarization? = nil) {
             self.script = script
             self.language = language
+            self.speakers = speakers
         }
 
         var name: String { "Fake" }
-        var traits: RecognizerTraits { RecognizerTraits(takesVocabulary: false, findsLanguage: true, alwaysWordLevel: false, runsOn: "test") }
+        var traits: RecognizerTraits {
+            RecognizerTraits(takesVocabulary: false, findsLanguage: true, alwaysWordLevel: false, runsOn: "test", findsSpeakers: speakers != nil)
+        }
         var isReady: Bool { ready }
         var notReadyMessage: String { "The fake model is missing." }
         func prepare(log: URL) async throws {}
@@ -35,7 +40,7 @@ struct PipelineTests {
                 return TimedWord(text: " " + w, start: line.start + Double(i) * step, end: line.start + Double(i + 1) * step)
             }
             let turn = Turn(start: line.start, end: line.end, speaker: speaker, text: line.text)
-            return RecognizedTrack(phrases: [Phrase(turn: turn, words: wordLevel ? words : [])], language: language)
+            return RecognizedTrack(phrases: [Phrase(turn: turn, words: wordLevel ? words : [])], language: language, speakers: speakers)
         }
     }
 
@@ -108,5 +113,28 @@ struct PipelineTests {
         let output = try await pipeline.transcribe(folder: try Self.folder(system: 0)) { _ in }
         #expect(separator.calls.isEmpty)
         #expect(output.speakerNote == SilentTrack.note)
+    }
+
+    @Test func recognizerThatFindsSpeakersReplacesTheSeparator() async throws {
+        let voices = Diarization(segments: [(0, 10, 3)], speakers: [(3, [0.4, 0.5], 10)])
+        let recognizer = FakeRecognizer(script: ["Them": Self.them], speakers: voices)
+        let separator = FakeSeparator()
+        var pipeline = Pipeline(recognizer: recognizer, separator: separator, language: "en")
+        pipeline.usedSpeakers = false
+        let output = try await pipeline.transcribe(folder: try Self.folder(mic: nil)) { _ in }
+        #expect(separator.calls.isEmpty)
+        #expect(recognizer.calls.map(\.wordLevel) == [true])
+        #expect(output.turns.first?.speakerID != nil)
+        #expect(output.speakerModel == "Fake")
+    }
+
+    @Test func recognizerSpeakersAreIgnoredWhenSeparationIsOff() async throws {
+        let voices = Diarization(segments: [(0, 10, 3)], speakers: [(3, [0.4, 0.5], 10)])
+        let recognizer = FakeRecognizer(script: ["Them": Self.them], speakers: voices)
+        var pipeline = Pipeline(recognizer: recognizer, separator: nil, language: "en")
+        pipeline.usedSpeakers = false
+        let output = try await pipeline.transcribe(folder: try Self.folder(mic: nil)) { _ in }
+        #expect(output.turns.first?.speakerID == nil)
+        #expect(output.speakerModel == nil)
     }
 }
