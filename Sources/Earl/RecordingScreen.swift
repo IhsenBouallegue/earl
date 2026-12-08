@@ -4,9 +4,12 @@ import EarlStages
 import SwiftUI
 
 // U-4: the recording screen. Top to bottom: a masthead with LIVE, the title and
-// Stop; the stage of faces; a soft band where the turns build up as bubbles of
-// dots (live shows who talks, never what is said); a linen footer with Earl
-// and the capture checks. Two loud things: the talking face and Stop.
+// Stop; the stage of faces; a soft band where the turns build up as bubbles;
+// a linen footer with Earl and the capture checks. Two loud things: the
+// talking face and Stop.
+// L-1: without captions the faces lead and bubbles hold dots. With captions
+// the conversation leads: the faces become a slim strip under the masthead
+// and the band takes the rest of the window, scrolling back through the turns.
 
 struct RecordingView: View {
     @EnvironmentObject private var state: AppState
@@ -15,12 +18,7 @@ struct RecordingView: View {
     var body: some View {
         VStack(spacing: 0) {
             masthead
-            SpeakerStage(stage: state.liveStage, meeting: meeting) // R2-5
-                .padding(.horizontal, Paper.Space.pageX)
-                .padding(.vertical, Paper.Space.md)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            LiveChatBand(stage: state.liveStage)
-                .frame(height: 290)
+            RecordingStageArea(stage: state.liveStage, meeting: meeting)
             RecordingFooter(meeting: meeting, elapsed: elapsed)
         }
         .paperBackground()
@@ -67,44 +65,72 @@ struct RecordingView: View {
     }
 }
 
+/// Faces and turns, split by whether this recording shows captions (L-1).
+struct RecordingStageArea: View {
+    @ObservedObject var stage: LiveStage
+    let meeting: Meeting
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if stage.captions {
+                SpeakerStage(stage: stage, meeting: meeting, compact: true)
+                    .padding(.horizontal, Paper.Space.pageX)
+                    .padding(.top, 18)
+                    .padding(.bottom, 14)
+                LiveChatBand(stage: stage)
+                    .frame(maxHeight: .infinity)
+            } else {
+                SpeakerStage(stage: stage, meeting: meeting) // R2-5
+                    .padding(.horizontal, Paper.Space.pageX)
+                    .padding(.vertical, Paper.Space.md)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LiveChatBand(stage: stage)
+                    .frame(height: 290)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0), value: stage.captions)
+    }
+}
+
 // MARK: - Chat band
 
-/// The turns so far as bubbles, newest at the bottom; older ones slide up and
-/// fade out under the stage. Redraws when `LiveStage` publishes (about once a
-/// second while someone talks).
+/// The turns so far as bubbles, newest at the bottom. Without captions the
+/// last four show and older ones fade out at the top; with captions (L-1)
+/// every turn the stage keeps is there to scroll back to, and the band stays
+/// pinned to the newest while you don't. Redraws when `LiveStage` publishes
+/// (about once a second while someone talks).
 struct LiveChatBand: View {
     @ObservedObject var stage: LiveStage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// About what fits in the band; older turns are dropped, not scrolled.
+    /// Without captions: about what fits in the band; older turns are dropped, not scrolled.
     private static let visible = 4
 
     var body: some View {
-        let turns = Array(stage.turns.suffix(Self.visible))
+        let turns = stage.captions ? stage.turns : Array(stage.turns.suffix(Self.visible))
         ZStack {
             if turns.isEmpty {
-                Text(stage.captioning ? "What people say appears here." : "Turns appear here as people talk.") // L-1
+                Text(stage.captions ? "What people say appears here." : "Turns appear here as people talk.") // L-1
                     .font(.system(size: 14))
                     .foregroundStyle(Paper.inkMuted)
+            } else if stage.captions {
+                ScrollView {
+                    rows(turns)
+                        .padding(.top, 22)
+                        .padding(.bottom, 18)
+                        .frame(maxWidth: .infinity)
+                }
+                .scrollIndicators(.automatic)
+                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                .mask { topFade(0.05) }
             } else {
-                VStack(spacing: 13) {
-                    ForEach(turns) { turn in
-                        LiveTurnRow(turn: turn, name: name(for: turn),
-                                    talking: stage.turnOpen && turn.id == stage.turns.last?.id)
-                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .frame(maxWidth: 640)
-                .padding(.horizontal, Paper.Space.pageX)
-                .padding(.top, 18)
-                .padding(.bottom, 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.2), value: turns.map(\.id))
-                .mask {
-                    // The oldest bubble fades out at the top instead of being cut.
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
+                rows(turns)
+                    .padding(.top, 18)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .mask { topFade(0.07) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -112,7 +138,26 @@ struct LiveChatBand: View {
         .background(Paper.paperSoft)
         .overlay(alignment: .top) { Rectangle().fill(Paper.hairline).frame(height: 1) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Turns so far")
+        .accessibilityLabel(stage.captions ? "What's been said" : "Turns so far")
+    }
+
+    private func rows(_ turns: [LiveTurn]) -> some View {
+        VStack(spacing: 13) {
+            ForEach(turns) { turn in
+                LiveTurnRow(turn: turn, name: name(for: turn),
+                            talking: stage.turnOpen && turn.id == stage.turns.last?.id)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: stage.captions ? 700 : 640)
+        .padding(.horizontal, Paper.Space.pageX)
+        .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.2), value: turns.map(\.id))
+    }
+
+    /// The oldest bubble fades out at the top instead of being cut.
+    private func topFade(_ length: Double) -> some View {
+        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: length)],
+                       startPoint: .top, endPoint: .bottom)
     }
 
     private func name(for turn: LiveTurn) -> String {
@@ -134,8 +179,8 @@ struct LiveTurnRow: View {
         case text(String)
     }
 
-    /// The tail of a turn that fits two lines of the band.
-    static let maxCharacters = 140
+    /// The tail of a turn that fits three lines of the band.
+    static let maxCharacters = 210
 
     /// The live text's last `maxCharacters`, cut at a word with "…" in front;
     /// dots when there is no text (live transcript off or still loading).
@@ -193,8 +238,9 @@ struct LiveTurnRow: View {
                     Text(text)
                         .font(.system(size: 15))
                         .foregroundStyle(ink)
-                        .lineLimit(2)
+                        .lineLimit(3)
                         .truncationMode(.head)
+                        .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                     if talking { TypingDots(color: ink) }
                 }

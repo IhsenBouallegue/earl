@@ -159,8 +159,9 @@ final class LiveStage: ObservableObject {
     @Published private(set) var turns: [LiveTurn] = []
     /// U-4: the newest turn is still going (its bubble shows typing dots).
     @Published private(set) var turnOpen = false
-    /// L-1: the live transcript is running (its models loaded).
-    @Published private(set) var captioning = false
+    /// L-1: this recording shows captions: the setting is on and its model
+    /// is here (it may still be loading). The screen gives the band the room.
+    @Published private(set) var captions = false
     private(set) var engine: LiveEngine?
     private var loadTask: Task<Void, Never>?
     private var captionTask: Task<Void, Never>?
@@ -182,6 +183,7 @@ final class LiveStage: ObservableObject {
         meSeconds = snapshot?.meSeconds ?? 0
         turns = snapshot?.turns ?? [] // U-4
         turnOpen = snapshot?.turnOpen ?? false
+        captions = turns.contains { !$0.text.isEmpty } // L-1
     }
 
     /// A fresh engine for a new recording; its taps go to the recorder.
@@ -194,7 +196,7 @@ final class LiveStage: ObservableObject {
         announcement = nil
         turns = [] // U-4
         turnOpen = false
-        captioning = false
+        captions = false
         return engine
     }
 
@@ -209,16 +211,17 @@ final class LiveStage: ObservableObject {
         // L-1: one stream per track over one copy of the model; until they
         // load, turns show dots only.
         if let transcript {
+            captions = true
             captionTask = Task.detached(priority: .utility) { [weak self] in
                 do {
                     let streams = try await NemotronStream.streams(2, model: transcript)
                     try Task.checkCancellation()
-                    engine.setCaptioner(LiveCaptioner(them: streams[0], me: streams[1])) {
-                        Task { @MainActor in if self?.engine === engine { self?.captioning = true } }
-                    }
+                    engine.setCaptioner(LiveCaptioner(them: streams[0], me: streams[1]))
                 } catch is CancellationError {
                 } catch {
                     NSLog("Earl: recording without a live transcript: \(error)")
+                    // Back to the faces-first layout rather than an empty caption band.
+                    Task { @MainActor in if self?.engine === engine { self?.captions = false } }
                 }
             }
         }
@@ -240,7 +243,7 @@ final class LiveStage: ObservableObject {
         loadTask = nil
         captionTask?.cancel()
         captionTask = nil
-        captioning = false
+        captions = false
         guard let engine else { return [] }
         engine.onUpdate = nil
         let voices = engine.stop()
@@ -286,14 +289,3 @@ final class LiveStage: ObservableObject {
     }
 }
 
-// MARK: - Settings
-
-/// The live stage's model, as a row in the Speakers card.
-struct LiveSpeakerModelRow: View {
-    @ObservedObject private var downloads = ModelDownloads.shared
-
-    var body: some View {
-        ModelRow(slot: downloads.slot(FluidModel.liveSpeakers), title: LiveSpeakerModel.name, detail: LiveSpeakerModel.detail,
-                 size: LiveSpeakerModel.approxSize, trashHelp: "Move the live speaker model to the Trash")
-    }
-}

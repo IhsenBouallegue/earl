@@ -28,71 +28,31 @@ extension PyannoteSeparator {
     init() { self.init(modelsDir: Prefs.speakerModelsDir) }
 }
 
-/// The Speakers card under the hood.
+/// The Speakers card under the hood: telling voices apart after the call,
+/// names, and voice memory. What shows while recording has its own card
+/// (`WhileRecordingSettings`, L-1).
 struct SpeakerSettings: View {
     @AppStorage(Prefs.Key.separateSpeakers, store: Prefs.defaults) private var separate = true
     @AppStorage(Prefs.Key.separateMicSpeakers, store: Prefs.defaults) private var separateMic = false
     @ObservedObject private var downloads = ModelDownloads.shared
-    private var model: ModelSlot { downloads.slot(FluidModel.speakers) }
 
     var body: some View {
         Card(title: "Speakers",
              subtitle: "Earl tells the voices on the call apart, so the transcript says who said what instead of one big Them.") {
             Toggle("Tell voices apart", isOn: $separate)
             if separate {
-                Toggle("Also separate voices on my microphone (people in the room with you)", isOn: $separateMic)
-                GuessNamesToggle() // R2-3
-                SettingsRule()
-                modelRow
-                LiveSpeakerModelRow() // R2-5
-                SettingsRule()
-                LiveTranscriptSettings() // L-1
-                if let error = model.error {
-                    StatusLabel(kind: .attention, text: error).font(.settingsNote)
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Also separate voices on my microphone (people in the room with you)", isOn: $separateMic)
+                    GuessNamesToggle() // R2-3
+                    ModelLine(slot: downloads.slot(FluidModel.speakers), name: "Speaker model", size: Diarizer.approxSize)
+                        .help(Diarizer.modelDetail)
                 }
+                .padding(.leading, 20)
             }
             // R3-3: outside the switch above, so stored voices can always be deleted.
             SettingsRule()
             VoiceSettings()
         }
-        .onAppear { model.refresh() }
-    }
-
-    private var modelRow: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Diarizer.modelName).font(.settingsRowTitle)
-                Text(Diarizer.modelDetail).font(.settingsNote).foregroundStyle(Paper.inkMuted)
-                Text(RecordingView.tilde(Diarizer().repoDir)).font(.settingsNote).foregroundStyle(Paper.inkMuted)
-                    .lineLimit(1).truncationMode(.middle)
-            }
-            Spacer()
-            if let progress = model.progress {
-                ProgressView(value: progress).frame(width: 80)
-                Text("\(Int(progress * 100))%").font(.settingsNote.monospacedDigit()).foregroundStyle(Paper.inkMuted)
-                Button {
-                    model.cancel()
-                } label: {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(.borderless)
-                .help("Cancel download")
-            } else if let bytes = model.installedBytes {
-                StatusLabel(kind: .ok, text: "Downloaded").font(.settingsNote)
-                Text(Format.bytes(bytes)).font(.settingsNote.monospacedDigit()).foregroundStyle(Paper.inkMuted)
-                Button {
-                    model.delete()
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(Paper.inkMuted)
-                .help("Move the speaker model to the Trash")
-            } else {
-                Button("Download \(Diarizer.approxSize)") { model.download() }
-                    .buttonStyle(.paperSecondary)
-                    .controlSize(.small)
-            }
-        }
+        .onAppear { downloads.slot(FluidModel.speakers).refresh() }
     }
 }

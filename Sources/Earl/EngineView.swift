@@ -39,6 +39,7 @@ struct EngineView: View {
             // U-3: the cards in four titled groups, so the long page reads in order.
             group("Calls") {
                 recordingCard
+                WhileRecordingSettings() // L-1
                 ShortcutSettings() // R1-1
                 CallDetectionSettings() // R1-2
                 CalendarSettings() // R2-1

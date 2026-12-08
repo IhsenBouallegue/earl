@@ -10,7 +10,7 @@ package final class NemotronStream: LiveRecognizing, @unchecked Sendable {
     /// The downloadable model: one variant folder per language family
     /// (`auto` → multilingual, `de-DE` and other Latin languages → latin).
     package struct Model: DownloadableModel {
-        package static let displayName = "Nemotron Streaming"
+        package static let displayName = "Nemotron 3.5 Streaming"
         package static let approxSize = "570 MB"
         package static let chunkMs = 1120
 

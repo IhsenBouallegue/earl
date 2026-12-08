@@ -114,21 +114,25 @@ private func frames(me: LiveFace, remote: [LiveFace], live: LiveSnapshot, levels
 
 /// The recording screen's stage: you, plus one face per voice on the call.
 /// U-4: 64 pt faces 40 pt apart, the talker 82 pt and glowing in its colour.
+/// L-1: `compact` is the slim strip above the captions: 44 pt faces, the
+/// talker 56 pt, no invite chips (the title's tooltip has them).
 struct SpeakerStage: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject var stage: LiveStage
     let meeting: Meeting
+    var compact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var motion = StageMotion()
 
     /// Sortformer tells at most four voices apart, so five faces is the usual
     /// most; the fallback keeps a crowd on one line.
     private var faceSize: CGFloat {
-        switch stage.faces.count + 1 {
+        let full: CGFloat = switch stage.faces.count + 1 {
         case ...5: 64
         case ...7: 54
         default: 46
         }
+        return compact ? (full * 44 / 64).rounded() : full
     }
 
     private var talkerSize: CGFloat { (faceSize * 82 / 64).rounded() }
@@ -154,25 +158,28 @@ struct SpeakerStage: View {
                 .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.35), value: stage.faces.map(\.id))
             }
             .frame(maxWidth: .infinity)
-            invited
+            if !compact { invited }
         }
-        // Above the faces without taking room, so the stage stays centred.
-        .overlay(alignment: .top) { announcement.alignmentGuide(.top) { $0[.bottom] + 12 } }
+        // Out of the faces' way without taking room, so the stage stays centred:
+        // above them on the full stage, at the strip's end when compact.
+        .overlay(alignment: compact ? .trailing : .top) {
+            if compact { announcement } else { announcement.alignmentGuide(.top) { $0[.bottom] + 12 } }
+        }
     }
 
     private func cell(_ frame: FaceFrame) -> some View {
         let active = frame.face.isActive
-        return VStack(spacing: 7) {
+        return VStack(spacing: compact ? 5 : 7) {
             SpeakerAvatar(look: frame.look, pose: frame.pose, size: active ? talkerSize : faceSize, isActive: active)
                 .rotationEffect(.radians(frame.sway), anchor: .bottom)
                 .offset(y: frame.bob)
                 .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.35), value: active)
-            VStack(spacing: 3) {
+            VStack(spacing: compact ? 1 : 3) {
                 if frame.face.label.hasPrefix("Speaker ") {
                     SpeakerTag(name: frame.face.label)
                 } else {
                     Text(frame.face.label)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: compact ? 14 : 15, weight: .bold))
                         .foregroundStyle(Paper.ink)
                         .lineLimit(1)
                 }
