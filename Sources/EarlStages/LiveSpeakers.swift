@@ -318,6 +318,8 @@ package struct LiveTurn: Identifiable, Equatable {
     /// Seconds of call audio.
     package var start: Double
     package var end: Double
+    /// L-1: what was said, when the live transcript is on; empty otherwise.
+    package var text = ""
 
     package var seconds: Double { end - start }
     package var isMe: Bool { voice < 0 }

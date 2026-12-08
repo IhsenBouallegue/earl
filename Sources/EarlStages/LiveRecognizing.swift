@@ -10,4 +10,7 @@ package protocol LiveRecognizing: AnyObject, Sendable {
     /// Starts a fresh stream at the current track position (after a quiet
     /// stretch), re-applying the language setting.
     func reset() async
+    /// Words held back by `feed` (the last one may still grow), taken before
+    /// a reset so it isn't lost.
+    func pending() async -> [TimedWord]
 }
