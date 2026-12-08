@@ -18,8 +18,10 @@ enum NotesEdit {
         /// The owner exactly as written, with its ": ".
         var ownerRaw: String
         var text: String
+        /// N-1: the line's time as written (" [01:21]"), kept through edits.
+        var stamp: String = ""
 
-        var line: String { lead + ownerRaw + text }
+        var line: String { lead + ownerRaw + text + stamp }
     }
 
     static func parts(_ line: String) -> Parts {
@@ -47,13 +49,18 @@ enum NotesEdit {
             isCheckbox = true
         }
         let lead = String(chars[..<i])
-        let rest = String(chars[i...])
+        let full = String(chars[i...])
+        // N-1: the time stays on the line, out of the text you edit.
+        let (rest, seconds) = NoteStamp.split(full)
+        let stamp = seconds.map { " [" + NoteStamp.format($0) + "]" } ?? ""
         // Only to-dos have owners; a plain bullet's "Note: …" is part of its text.
-        guard isCheckbox, let colon = rest.range(of: ": ") else { return Parts(lead: lead, owner: nil, ownerRaw: "", text: rest) }
+        guard isCheckbox, let colon = rest.range(of: ": ") else {
+            return Parts(lead: lead, owner: nil, ownerRaw: "", text: rest, stamp: stamp)
+        }
         let split = ActionItems.splitOwner(rest)
-        guard let owner = split.owner else { return Parts(lead: lead, owner: nil, ownerRaw: "", text: rest) }
+        guard let owner = split.owner else { return Parts(lead: lead, owner: nil, ownerRaw: "", text: rest, stamp: stamp) }
         let rawEnd = rest[colon.upperBound...].prefix { $0 == " " }.endIndex
-        return Parts(lead: lead, owner: owner, ownerRaw: String(rest[..<rawEnd]), text: split.text)
+        return Parts(lead: lead, owner: owner, ownerRaw: String(rest[..<rawEnd]), text: split.text, stamp: stamp)
     }
 
     /// The index of the line that reads `text` as a plain bullet (not a

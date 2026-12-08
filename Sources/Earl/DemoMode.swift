@@ -50,8 +50,9 @@ enum DemoMode {
                           "brief", "series", // S-2
                           "meeting-daily", // S-1
                           "meeting-townhall", // K-1
-                          "meeting-reading", // the page in one column, conversation hidden
+                          "meeting-conversation", // N-1: the conversation opened beside the notes
                           "meeting-busy", "meeting-busy-wide", // a long working session, the whole page
+                          "meeting-text-only", "meeting-notes-only", // N-1: kept without audio, and without a transcript
                           "upnext", // the sidebar's next meeting in each phase
                           "ask", "ask-all", // S-3
                           // D-2: the first-run window, one name per screen and state
@@ -274,11 +275,11 @@ private final class DemoRunner {
             try await window(name)
             state.demoJobs([])
             try remove(processing.id)
-        case "meeting-reading":
-            UserDefaults.standard.set(false, forKey: "showsConversation")
+        case "meeting-conversation": // N-1: the conversation opened beside the notes
+            Prefs.defaults.set(true, forKey: "showsConversationDrawer")
             state.selection = .meeting(ids.productSync)
             try await window(name)
-            UserDefaults.standard.removeObject(forKey: "showsConversation")
+            Prefs.defaults.removeObject(forKey: "showsConversationDrawer")
         case "upnext":
             guard let base = state.calendar.upcomingEvents.first else { break }
             let now = Date()
@@ -383,6 +384,12 @@ private final class DemoRunner {
         case "meeting-busy": // the shape of a long real meeting, the whole page at the default width
             state.selection = .meeting(ids.busy)
             try await window(name, height: 2000)
+        case "meeting-text-only", "meeting-notes-only": // N-1: no audio kept; no transcript either
+            let id = try data.busyVariant(transcript: name == "meeting-text-only", audio: false)
+            state.reload()
+            state.selection = .meeting(id)
+            try await window(name, width: 1600, height: 1100)
+            try remove(id)
         case "meeting-busy-wide": // the same in a wide window: two columns beside the conversation
             state.selection = .meeting(ids.busy)
             try await window(name, width: 1600, height: 1700)

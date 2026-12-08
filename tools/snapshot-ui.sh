@@ -47,10 +47,13 @@ Screens:
   series              S-2: a series page with nothing coming
   meeting-daily       S-1: a daily stand-up with "Since last time"
   meeting-townhall    K-1: a town hall's notes: announcements, for you, Q&A
-  meeting-reading     The product sync in one column, conversation hidden
+  meeting-conversation
+                      The product sync with the conversation open beside it
   meeting-busy        A long working session (6 decisions, 10 to-dos), the
                       whole page at the default width
   meeting-busy-wide   The same in a wide window: two columns
+  meeting-text-only   N-1: the same kept without audio (nothing plays)
+  meeting-notes-only  N-1: the same without audio or transcript (no quotes)
   upnext              The sidebar's next meeting: soon, armed, in progress, recording
   onboarding-welcome  D-2: the first-run window: welcome with the three features
   onboarding-models   Download Listening Tools, before the download

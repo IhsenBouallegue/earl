@@ -29,6 +29,10 @@ struct FrontPageNotes: Equatable {
     var answered: [String] = []
     /// A stand-up's round the table: one "Name: update" line per person.
     var rounds: [String] = []
+    /// N-1: the meeting's topics by start time ("## Topics").
+    var topics: [NoteTopic] = []
+    /// N-1: when each line was said, by its text, as checked when the notes were written.
+    var times: [String: Double] = [:]
     /// Every checkbox line, in any section.
     var todos: [ActionItem] = []
     /// Sections the page has no place for, kept for the full summary.
@@ -67,9 +71,13 @@ struct FrontPageNotes: Equatable {
                 notes.todos.append(item)
                 continue
             }
-            let text = bulletText(line)
+            let stamped = NotesSections.bulletText(line, keepsTime: true)
+            let (text, seconds) = NoteStamp.split(stamped)
             guard !text.isEmpty else { continue }
+            if let seconds, kind != .topics { notes.times[text] = seconds }
             switch kind {
+            case .topics: continue // N-1: read whole below
+            case .discussed: notes.summary.append(text)
             case .summary:
                 if inRounds { notes.rounds.append(text) } else { notes.summary.append(text) }
             case .decisions: notes.decisions.append(text)
@@ -86,6 +94,7 @@ struct FrontPageNotes: Equatable {
                 notes.other[notes.other.count - 1].bullets.append(text)
             }
         }
+        notes.topics = NotesGrounding.topics(markdown) // N-1
         return notes
     }
 
@@ -268,6 +277,9 @@ struct PageWords {
     var nothingForYou = "Nothing for you this time."
     /// Over to-dos the notes give no one.
     var noOneYet = "No one yet"
+    /// N-1: what was talked about, when the notes have no topics; lines no topic took.
+    var discussed = "Discussed"
+    var also = "Also"
 
     init(language: String?) {
         if language == "de" {
@@ -282,6 +294,8 @@ struct PageWords {
             roundTable = "Reihum"
             nothingForYou = "Diesmal nichts für dich."
             noOneYet = "Noch niemand"
+            discussed = "Besprochen"
+            also = "Außerdem"
         }
     }
 
@@ -307,6 +321,12 @@ struct FrontPage: View {
     var onPlay: ((Turn) -> Void)?
     /// W-1: plays a few seconds of a turn, for who's who; nil without audio.
     var onClip: ((Turn, Double) -> Void)?
+    /// N-1: the meeting's audio, for the strip; nil without audio.
+    var player: MeetingPlayer?
+    /// N-1: plays from a moment.
+    var onSeek: ((Double) -> Void)?
+    /// N-1: opens the conversation at a turn (no audio to play it).
+    var onShow: ((Turn) -> Void)?
 
     /// False until the page has appeared, so it can settle in, slot by slot.
     /// Already settled for the demo's snapshots.
@@ -336,6 +356,11 @@ struct FrontPage: View {
                         .padding(.bottom, 18)
                         .settleIn(1, settled)
                 }
+                if job == nil, let strip = strip(notes) { // N-1
+                    strip
+                        .padding(.bottom, 22)
+                        .settleIn(1, settled)
+                }
                 // E-1: renames patch the notes in place, so no "names changed" notice.
                 lead(notes, failed: failed)
                     .padding(.bottom, 26)
@@ -352,8 +377,9 @@ struct FrontPage: View {
                         .settleIn(3, settled)
                 }
                 if !notes.isEmpty {
-                    NotesColumns(meeting: meeting, notes: notes, query: query, wide: wide,
-                                 interactive: job == nil, onPlay: onPlay)
+                    NotesBody(meeting: meeting, notes: notes, briefed: FrontPageNotes.briefing(notes.summary).count,
+                              query: query, wide: wide, interactive: job == nil, onPlay: onPlay, onShow: onShow,
+                              onSeek: player == nil ? nil : onSeek)
                         .id(meeting.id) // a group opened on one meeting stays closed on the next
                         .settleIn(4, settled)
                 }
@@ -394,6 +420,25 @@ struct FrontPage: View {
         }
     }
 
+    /// N-1: the meeting strip, when there's something to draw on it: who
+    /// spoke when, audio to play, or times on the notes.
+    private func strip(_ notes: FrontPageNotes) -> MeetingStrip? {
+        var marks: [MeetingStrip.Mark] = []
+        for text in notes.decisions { if let s = notes.times[text] { marks.append(.init(seconds: s, kind: .decided, text: text)) } }
+        for text in notes.open { if let s = notes.times[text] { marks.append(.init(seconds: s, kind: .open, text: text)) } }
+        for item in notes.todos { if let s = item.seconds { marks.append(.init(seconds: s, kind: .todo, text: item.text)) } }
+        let canPlay = player != nil && onSeek != nil
+        guard meeting.info.duration > 0 || !meeting.turns.isEmpty,
+              !meeting.turns.isEmpty || canPlay || !marks.isEmpty else { return nil }
+        // Without a recording or transcript it holds only marks and topics.
+        guard let player = player ?? fallbackPlayer else { return nil }
+        return MeetingStrip(meeting: meeting, marks: marks, topics: notes.topics, player: player, canPlay: canPlay,
+                            onSeek: { onSeek?($0) })
+    }
+
+    /// A player that never loads, for a strip with nothing to play.
+    @State private var fallbackPlayer: MeetingPlayer? = MeetingPlayer()
+
     private func arrive(whole: Bool) {
         if whole { settled = false }
         arrival.inked = false
@@ -417,7 +462,7 @@ struct FrontPage: View {
             BriefingCard(text: briefing.text, query: query, onEdit: { new in // E-1
                 state.editBriefing(meetingID: meeting.id, bullets: Array(notes.summary.prefix(briefing.count)), to: new)
             }) {
-                if !rest.isEmpty {
+                if !rest.isEmpty && notes.topics.isEmpty { // N-1: with topics, the rest sits in them
                     BriefingMore(meeting: meeting, bullets: rest, query: query, interactive: job == nil)
                         .id(meeting.id)
                 }
@@ -1052,22 +1097,8 @@ struct FailedCard: View {
 
 // MARK: - Decided, open, to-dos
 
-/// What it was about on the left (Round the table, Decided, Still open, …),
-/// who does what on the right: Your to-dos, then Everyone else by person.
-/// Every line is on the page; a long group shows its first lines and opens
-/// the rest in place.
-struct NotesColumns: View {
-    @EnvironmentObject private var state: AppState
-    let meeting: Meeting
-    let notes: FrontPageNotes
-    let query: String
-    let wide: Bool
-    var interactive = true
-    var onPlay: ((Turn) -> Void)?
-
-    /// Groups opened past their first lines.
-    @State private var opened: Set<String> = []
-
+/// How the page splits and shows the notes' groups.
+enum NotesColumns {
     /// Lines a group shows before "› N more". One more than that shows whole:
     /// "› 1 more" would take a line to save one.
     static let cap = 5
@@ -1085,180 +1116,6 @@ struct NotesColumns: View {
         let (mine, others) = split(notes.todos, userName: userName)
         return [notes.decisions.count, notes.open.count, notes.points.count, notes.answered.count, notes.rounds.count,
                 mine.count, others.count].contains { shownCount($0, open: false) < $0 }
-    }
-
-    var body: some View {
-        let words = PageWords(language: meeting.info.language)
-        let (mine, others) = Self.split(notes.todos, userName: Prefs.userName)
-        let kind = meeting.info.notesKind.flatMap(MeetingKind.init(rawValue:)) ?? .general // K-1
-        let other = Array(notes.other.enumerated()).filter { !$0.element.bullets.isEmpty }
-        let right = !notes.todos.isEmpty
-        let leftColumn = VStack(alignment: .leading, spacing: 28) {
-            if !notes.rounds.isEmpty { group(words.roundTable) { roundTable(notes.rounds) } }
-            if !notes.points.isEmpty { group(words.points(kind)) { bullets("points", notes.points, marked: 1) } } // K-1
-            if !notes.decisions.isEmpty { group(words.decided) { bullets("decided", notes.decisions, marked: 1) } }
-            if !notes.open.isEmpty { group(words.stillOpen) { bullets("open", notes.open, marked: 0) } }
-            if !notes.answered.isEmpty { group(words.answered) { bullets("answered", notes.answered, marked: 0) } } // K-1
-            otherGroups(other)
-        }
-        let yoursGroup = group(kind.isListening ? words.forYou : words.yourTodos) {
-            if mine.isEmpty {
-                Text(words.nothingForYou)
-                    .font(.paperBody)
-                    .foregroundStyle(Paper.inkMuted)
-            } else {
-                yours(mine)
-            }
-        }
-        // Wide, the columns keep their places even when one is empty: your
-        // to-dos are always on the right, on every page.
-        if wide && right {
-            HStack(alignment: .top, spacing: Paper.Space.xl + 6) {
-                leftColumn.frame(maxWidth: .infinity, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: 28) {
-                    yoursGroup
-                    if !others.isEmpty {
-                        group(words.everyoneElse, count: others.filter { !$0.done }.count) { everyoneElse(others, words: words) }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-        } else if !right {
-            leftColumn
-        } else {
-            // One column: in the order you'd read the meeting back. What it
-            // was about, what was decided, what's yours, then the rest.
-            VStack(alignment: .leading, spacing: 28) {
-                if !notes.rounds.isEmpty { group(words.roundTable) { roundTable(notes.rounds) } }
-                if !notes.points.isEmpty { group(words.points(kind)) { bullets("points", notes.points, marked: 1) } }
-                if !notes.decisions.isEmpty { group(words.decided) { bullets("decided", notes.decisions, marked: 1) } }
-                yoursGroup
-                if !notes.open.isEmpty { group(words.stillOpen) { bullets("open", notes.open, marked: 0) } }
-                if !notes.answered.isEmpty { group(words.answered) { bullets("answered", notes.answered, marked: 0) } }
-                if !others.isEmpty {
-                    group(words.everyoneElse, count: others.filter { !$0.done }.count) { everyoneElse(others, words: words) }
-                }
-                otherGroups(other)
-            }
-        }
-    }
-
-    private func otherGroups(_ other: [EnumeratedSequence<[FrontPageNotes.Section]>.Element]) -> some View {
-        ForEach(other, id: \.offset) { i, section in
-            group(section.title) { bullets("other\(i)", section.bullets, marked: 0) }
-        }
-    }
-
-    private func group(_ title: String, count: Int? = nil, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title).font(.paperTitle).foregroundStyle(Paper.ink)
-                if let count, count > 0 {
-                    Text("\(count)").font(.system(size: 13)).foregroundStyle(Paper.inkMuted)
-                }
-            }
-            .accessibilityAddTraits(.isHeader)
-            content()
-        }
-    }
-
-    private func isOpen(_ key: String) -> Bool { opened.contains(key) }
-
-    @ViewBuilder
-    private func more(_ key: String, total: Int, shown: Int) -> some View {
-        if total > Self.cap + 1 && interactive {
-            let open = isOpen(key)
-            MoreLine(text: open ? "Fewer" : "\(total - shown) more", open: open) {
-                withAnimation(.spring(duration: 0.3, bounce: 0)) {
-                    if open { opened.remove(key) } else { opened.insert(key) }
-                }
-            }
-        }
-    }
-
-    /// `marked`: how many of the first bullets get the highlighter (at most two a page).
-    @ViewBuilder
-    private func bullets(_ key: String, _ items: [String], marked: Int) -> some View {
-        // A search opens the group, so what it found is on the page.
-        let found = items.dropFirst(Self.cap).contains { PageText.matches($0, query: query) }
-        let shown = Array(items.prefix(Self.shownCount(items.count, open: isOpen(key) || found)))
-        VStack(alignment: .leading, spacing: 7) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { i, text in
-                EditableBullet(meetingID: meeting.id, raw: text, display: PageText.attributed(text, query: query), // E-1
-                               marked: i < min(marked, 2), enabled: interactive)
-            }
-            if !found { more(key, total: items.count, shown: shown.count) }
-        }
-    }
-
-    /// A stand-up's round the table: each person's face and name, their update under it.
-    @ViewBuilder
-    private func roundTable(_ lines: [String]) -> some View {
-        let shown = Array(lines.prefix(Self.shownCount(lines.count, open: isOpen("rounds"))))
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
-                let split = PersonLine.split(line)
-                PersonBlock(meeting: meeting, owner: split.name, fallback: nil) {
-                    EditableLine(text: split.text, enabled: interactive && !state.isBusy(meeting.id), onSave: { new in
-                        let prefix = split.name.map { line.hasPrefix("**") ? "**\($0)**: " : "\($0): " } ?? ""
-                        state.editNoteLine(meetingID: meeting.id, original: line, to: new.isEmpty ? "" : prefix + new)
-                    }) {
-                        Text(PageText.attributed(PersonLine.sentence(split.text), query: query))
-                            .font(.paperBody)
-                            .lineSpacing(3)
-                            .foregroundStyle(Paper.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            more("rounds", total: lines.count, shown: shown.count)
-        }
-    }
-
-    /// Your to-dos: one white list, a box per line. Ticking leaves the line where it is.
-    @ViewBuilder
-    private func yours(_ items: [ActionItem]) -> some View {
-        let shown = Array(items.prefix(Self.shownCount(items.count, open: isOpen("mine"))))
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(spacing: 0) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
-                    if i > 0 { Rectangle().fill(Paper.hairline).frame(height: 1).padding(.leading, 42) }
-                    TodoTicket(meeting: meeting, item: item, mine: true, query: query, interactive: interactive,
-                               onPlay: onPlay, layout: .row)
-                        .zIndex(Double(shown.count - i)) // the hover pill rides over the next line
-                }
-            }
-            .background(Paper.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Paper.hairline))
-            more("mine", total: items.count, shown: shown.count)
-        }
-    }
-
-    /// Everyone else's to-dos under each person's face and name, in the order
-    /// the notes name them; lines with no one's name last.
-    @ViewBuilder
-    private func everyoneElse(_ items: [ActionItem], words: PageWords) -> some View {
-        let groups = PersonLine.groups(items)
-        let limit = Self.shownCount(items.count, open: isOpen("others"))
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(Array(groups.enumerated()), id: \.element.key) { g, group in
-                let before = groups.prefix(g).reduce(0) { $0 + $1.items.count }
-                let shown = Array(group.items.prefix(max(0, limit - before)))
-                if !shown.isEmpty {
-                    PersonBlock(meeting: meeting, owner: group.owner, fallback: words.noOneYet) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
-                                TodoTicket(meeting: meeting, item: item, mine: false, query: query,
-                                           interactive: interactive, onPlay: onPlay, layout: .plain)
-                                    .zIndex(Double(shown.count - i))
-                            }
-                        }
-                    }
-                    .zIndex(Double(groups.count - g))
-                }
-            }
-            more("others", total: items.count, shown: min(limit, items.count))
-        }
     }
 }
 

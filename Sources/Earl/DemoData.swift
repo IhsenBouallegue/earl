@@ -171,26 +171,31 @@ struct DemoData {
         ]
         let summary = """
             ## Summary
-            - The team reviewed the new three-step onboarding ahead of the October release.
-            - In the beta, drop-off on the permissions step fell from 31 % to 18 %.
-            - Sarah found that the empty state still reads as an error to new users.
-            - Translation needs the final copy by Wednesday to keep the October 6 date.
+            - The team reviewed the new three-step onboarding ahead of the October release. [00:12]
+            - In the beta, drop-off on the permissions step fell from 31 % to 18 %. [00:42]
+            - Sarah found that the empty state still reads as an error to new users. [01:04]
+            - Translation needs the final copy by Wednesday to keep the October 6 date. [02:21]
+
+            ## Topics
+            - [00:12] Beta results
+            - [01:04] The empty state
+            - [02:21] Translation and launch
 
             ## Decisions
-            - Ship the new onboarding to 20 % of new users on October 6.
-            - Keep the old flow behind a setting for one release.
+            - Ship the new onboarding to 20 % of new users on October 6. [02:59]
+            - Keep the old flow behind a setting for one release. [02:59]
 
             ## Action items
-            - [ ] Alex: Send the final onboarding copy to Tom by Wednesday
-            - [ ] Me: Book a usability session with two beta customers
-            - [x] Priya: Share the funnel dashboard with the team
-            - [ ] Sarah: Redesign the empty state so it doesn't look like an error
+            - [ ] Alex: Send the final onboarding copy to Tom by Wednesday [02:02]
+            - [ ] Me: Book a usability session with two beta customers [03:19]
+            - [x] Priya: Share the funnel dashboard with the team [03:31]
+            - [ ] Sarah: Redesign the empty state so it doesn't look like an error [01:42]
             - [ ] Sarah: Send the new illustration to Tom for a copy check
-            - [ ] Tom: Confirm translation timing for German and French
-            - [ ] Write up whether team admins need their own flow
+            - [ ] Tom: Confirm translation timing for German and French [02:21]
+            - [ ] Write up whether team admins need their own flow [03:47]
 
             ## Open questions
-            - Do team admins need a separate onboarding flow?
+            - Do team admins need a separate onboarding flow? [02:44]
             """
         return try write(title: "Product sync: onboarding revamp", start: start, minutes: 38, language: "en",
                          turns: turns, speakers: speakers, summary: summary, attendees: attendees,
@@ -313,7 +318,12 @@ struct DemoData {
     /// The shape of a long working session: a long headline, six decisions,
     /// ten to-dos across five people (one only known as "Speaker 2", one
     /// nobody took), three open questions. Nothing on the page may be cut.
-    private func busyMeeting() throws -> String {
+    /// N-1: the same meeting as it would be kept with less: no audio, or no transcript either.
+    func busyVariant(transcript: Bool, audio: Bool) throws -> String {
+        try busyMeeting(keepTurns: transcript, keepAudio: audio, minute: transcript ? 5 : 10)
+    }
+
+    private func busyMeeting(keepTurns: Bool = true, keepAudio: Bool = true, minute: Int = 0) throws -> String {
         let attendees = [Self.me,
                          Attendee(name: "Lena Fischer", email: "lena@example.org", isMe: false),
                          Attendee(name: "Omar Haddad", email: "omar@example.org", isMe: false),
@@ -327,49 +337,65 @@ struct DemoData {
         ]
         let turns = [
             turn(10, 40, "Them", "S1", "Let's go through the warehouse rollout step by step, starting with the scanners."),
-            turn(41, 80, "Them", "S3", "The scanners arrived, but the firmware is two versions behind. I can update them this week."),
-            turn(81, 120, "Me", nil, "Then we keep the pilot in Hall B and move Hall C to January."),
-            turn(121, 170, "Them", "S4", "Training needs a date. I'd propose the second week of January, half days."),
-            turn(171, 200, "Them", "S2", "I can take the label printer question to the vendor."),
-            turn(5900, 6050, "Them", "S1", "Good. I'll send the summary to the steering group on Friday."),
+            turn(41, 80, "Them", "S3", "The scanners arrived, but the firmware is two versions behind. I can update the firmware on all of them this week."),
+            turn(300, 340, "Them", "S1", "The budget for the second batch of scanners is approved, delivery takes six weeks, so we should order now."),
+            turn(400, 430, "Them", "S3", "I'll also check whether the old scanners can be wiped and reused."),
+            turn(1090, 1140, "Them", "S1", "Hall C can't go during the year-end inventory count, that collides."),
+            turn(1141, 1180, "Me", nil, "Then we keep the pilot in Hall B and move Hall C to January."),
+            turn(1181, 1210, "Them", "S1", "Go-live the first Monday after the firmware update, then. And the old paper lists stay as a fallback for two weeks."),
+            turn(1211, 1240, "Me", nil, "I'll send the go-live plan for Hall B to the steering group."),
+            turn(1500, 1540, "Them", "S1", "Could Hall C start earlier if the count finishes before the holidays?"),
+            turn(2460, 2520, "Them", "S4", "Training needs a date. I'd propose the second week of January, half days, and the night shift separately."),
+            turn(2521, 2550, "Me", nil, "I'll book rooms for the January training."),
+            turn(2600, 2640, "Them", "S4", "I can propose training dates for the night shift and write a one-page quick guide for the scanners."),
+            turn(3000, 3040, "Them", "S1", "Who supports the night shift during the first week after go-live?"),
+            turn(4020, 4060, "Them", "S2", "The label printers in Hall B still print the old layout. I can ask the vendor about the label printer layout."),
+            turn(4400, 4430, "Them", "S1", "Let's move the weekly check-ins from Tuesday to Thursday until go-live."),
+            turn(5900, 6050, "Them", "S1", "Good. I'll send the meeting summary to the steering group on Friday."),
         ]
         let summary = """
             ## Summary
-            - The team walked through the warehouse app rollout, hall by hall, and what still blocks the pilot.
-            - The handheld scanners arrived, but their firmware is two versions behind the app's minimum.
-            - Hall B stays the pilot; Hall C moves to January because of the inventory count.
-            - Training for the night shift needs its own dates and a shorter format.
-            - The label printers in Hall B still print the old layout; the vendor has to look at it.
-            - Budget for the second batch of scanners is approved, delivery in six weeks.
+            - The team walked through the warehouse app rollout, hall by hall, and what still blocks the pilot. [00:10]
+            - The handheld scanners arrived, but their firmware is two versions behind the app's minimum. [00:41]
+            - Budget for the second batch of scanners is approved, delivery in six weeks. [05:00]
+            - Hall B stays the pilot; Hall C moves to January because of the inventory count. [18:10]
+            - Training for the night shift needs its own dates and a shorter format. [41:00]
+            - The label printers in Hall B still print the old layout; the vendor has to look at it. [1:07:00]
+
+            ## Topics
+            - [00:10] Scanners
+            - [18:10] Hall B or Hall C first
+            - [41:00] Training
+            - [1:07:00] Label printers
 
             ## Decisions
-            - Hall B stays the pilot; go-live on the first Monday after the firmware update.
-            - Hall C moves to January, after the year-end inventory count.
-            - Training runs in half days in the second week of January, night shift separately.
-            - The old paper lists stay in place for two weeks after go-live as a fallback.
-            - Order the second batch of scanners now, so they arrive before Hall C.
-            - Weekly check-ins move from Tuesday to Thursday until go-live.
+            - Hall B stays the pilot; go-live on the first Monday after the firmware update. [19:41]
+            - Hall C moves to January, after the year-end inventory count. [19:01]
+            - Training runs in half days in the second week of January, night shift separately. [41:00]
+            - The old paper lists stay in place for two weeks after go-live as a fallback. [19:41]
+            - Order the second batch of scanners now, so they arrive before Hall C. [05:00]
+            - Weekly check-ins move from Tuesday to Thursday until go-live. [1:13:20]
 
             ## Action items
-            - [ ] Me: Send the go-live plan for Hall B to the steering group
-            - [ ] Me: Book rooms for the January training
-            - [ ] Omar Haddad: Update the firmware on all handheld scanners this week
-            - [ ] Omar Haddad: Check whether the old scanners can be wiped and reused
-            - [ ] Mia Torres: Propose training dates for the night shift
-            - [ ] Mia Torres: Write a one-page quick guide for the scanners
-            - [ ] Speaker 2: Ask the vendor about the label printer layout
-            - [x] Lena Fischer: Get the budget for the second scanner batch approved
-            - [ ] Lena Fischer: Send the meeting summary to the steering group on Friday
+            - [ ] Me: Send the go-live plan for Hall B to the steering group [20:11]
+            - [ ] Me: Book rooms for the January training [42:01]
+            - [ ] Omar Haddad: Update the firmware on all handheld scanners this week [00:41]
+            - [ ] Omar Haddad: Check whether the old scanners can be wiped and reused [06:40]
+            - [ ] Mia Torres: Propose training dates for the night shift [43:20]
+            - [ ] Mia Torres: Write a one-page quick guide for the scanners [43:20]
+            - [ ] Speaker 2: Ask the vendor about the label printer layout [1:07:00]
+            - [x] Lena Fischer: Get the budget for the second scanner batch approved [05:00]
+            - [ ] Lena Fischer: Send the meeting summary to the steering group on Friday [1:38:20]
             - [ ] Find out who signs off the fallback paper lists
 
             ## Open questions
-            - Who supports the night shift during the first week after go-live?
+            - Who supports the night shift during the first week after go-live? [50:00]
             - Does the inventory count need the new app, or the old lists?
-            - Can Hall C start earlier if the count finishes before the holidays?
+            - Can Hall C start earlier if the count finishes before the holidays? [25:00]
             """
-        return try write(title: "Warehouse app rollout: weekly working session", start: daysAgo(2, 13, 0), minutes: 101,
-                         language: "en", turns: turns, speakers: voices, summary: summary, attendees: attendees,
-                         callApp: ("Teams", "com.microsoft.teams2"), summarySeconds: 140,
+        return try write(title: "Warehouse app rollout: weekly working session", start: daysAgo(2, 13, minute), minutes: 101,
+                         language: "en", turns: keepTurns ? turns : [], speakers: voices, summary: summary, attendees: attendees,
+                         callApp: ("Teams", "com.microsoft.teams2"), summarySeconds: 140, keepAudio: keepAudio,
                          headline: "Hall B goes live after the scanner update, and Hall C moves to January")
     }
 

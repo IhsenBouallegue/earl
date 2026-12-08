@@ -63,7 +63,7 @@ package struct NotesPrompt {
 
             \(chunk)
 
-            \(rules)Output only the bullets.
+            \(rules)\(Self.partTimeRule) Output only the bullets.
             """
     }
 
@@ -84,7 +84,9 @@ package struct NotesPrompt {
             """
         out += summarySection + sinceSection // S-1
         out += sections // K-1
+        out += topicsSection // N-1
         out += "\n\nLeave out any section that would be empty (except \(summaryHeading))."
+        out += "\n\n" + Self.timeRule // N-1
         // Said again after the English template, which otherwise pulls models
         // with thinking off into English (Bonsai 27B: 0 of 3 German notes without it).
         if languageRule {
@@ -157,6 +159,33 @@ extension NotesPrompt {
     package var oneOnOneLine: String {
         let me = userName.map { "\($0) ('Me')" } ?? "the user ('Me')"
         return "This is a one-to-one. Write the summary from the point of view of \(me): what they learned and what they owe."
+    }
+}
+
+// MARK: - Times and topics (N-1)
+
+extension NotesPrompt {
+    /// Every line says when it was said, so Earl can check it against the
+    /// transcript and link it to that moment. Earl checks; the model copies.
+    package static let timeRule = """
+        End every bullet and every to-do with the time of the transcript line it comes from, in square \
+        brackets, copied exactly from that line: [12:41]. Never make up a time.
+        """
+
+    /// Parts of a long meeting keep their times for the final notes.
+    package static let partTimeRule = "End each bullet with the time of the transcript line it comes from, copied exactly: [12:41]."
+
+    /// A few topics by where they start: the page's chapters. Stand-ups go
+    /// round the table instead.
+    package var topicsSection: String {
+        guard kind != .standup else { return "" }
+        return """
+
+
+            ## Topics
+            - [the time the topic starts] <the topic in 2 to 4 words>
+            (2 to 5 topics in the order they came up; leave out this section if the meeting had one subject)
+            """
     }
 }
 

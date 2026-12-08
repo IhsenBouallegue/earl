@@ -167,8 +167,12 @@ enum NotesScoring {
         var byDirection: [Direction: (found: Int, right: Int, expected: Int)] = [:]
         var languageRight = 0, runs = 0
         var seconds = 0.0, thinkingChars = 0, tokensPerSecond: [Double] = []
+        /// N-1: note lines, those the model gave a time, and what Earl's check did with those times.
+        var lines = 0, stamped = 0, verified = 0, moved = 0, removed = 0, topics = 0
 
         mutating func add(_ o: Score) {
+            lines += o.lines; stamped += o.stamped; verified += o.verified; moved += o.moved; removed += o.removed
+            topics += o.topics
             expected += o.expected; found += o.found; rightOwner += o.rightOwner; extra += o.extra
             languageRight += o.languageRight; runs += o.runs; seconds += o.seconds
             thinkingChars += o.thinkingChars; tokensPerSecond += o.tokensPerSecond
@@ -186,6 +190,8 @@ enum NotesScoring {
             return "owner \(pct(rightOwner, found)), recall \(pct(found, expected)), "
                 + "extra \(extra), language \(languageRight)/\(runs), \(String(format: "%.0f", seconds / Double(max(1, runs)))) s per run, "
                 + "\(speed) tok/s, thinking \(thinkingChars / max(1, runs)) chars per run · \(dirs)"
+                + " · times: \(pct(stamped, lines)) of lines, of those \(pct(verified, stamped)) right, \(pct(moved, stamped)) moved, "
+                + "\(pct(removed, stamped)) unsupported · \(String(format: "%.1f", Double(topics) / Double(max(1, runs)))) topics per run"
         }
     }
 
@@ -194,6 +200,21 @@ enum NotesScoring {
         s.expected = c.expected.count
         s.runs = 1
         if detectLanguage(markdown) == c.language { s.languageRight = 1 }
+        // N-1: the times on the lines, before and after Earl's check.
+        let before = markdown.components(separatedBy: "\n"), after = NotesGrounding.ground(markdown, turns: c.meeting.turns)
+            .components(separatedBy: "\n")
+        var inTopics = false
+        for (i, raw) in before.enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#") { inTopics = NotesSections.kind(of: String(line.drop { $0 == "#" }).trimmingCharacters(in: .whitespaces)) == .topics; continue }
+            guard line.hasPrefix("-") || line.hasPrefix("*") else { continue }
+            if inTopics { s.topics += 1; continue }
+            s.lines += 1
+            guard let given = NoteStamp.split(NotesSections.bulletText(line, keepsTime: true)).seconds else { continue }
+            s.stamped += 1
+            let checked = i < after.count ? NoteStamp.split(NotesSections.bulletText(after[i], keepsTime: true)).seconds : nil
+            if checked == nil { s.removed += 1 } else if checked == given { s.verified += 1 } else { s.moved += 1 }
+        }
         let items = actionItems(markdown)
         // Best keyword overlap first, one-to-one.
         var pairs: [(item: Int, exp: Int, score: Int)] = []

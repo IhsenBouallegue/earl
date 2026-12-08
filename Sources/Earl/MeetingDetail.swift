@@ -26,7 +26,10 @@ struct MeetingDetail: View {
     @State private var player = MeetingPlayer()
     /// The conversation beside the notes; hidden, the page is one column. It
     /// comes back by itself when you play a moment or find a word.
-    @AppStorage("showsConversation", store: Prefs.defaults) private var showsConversation = true
+    /// N-1: closed until you reach for it; the notes carry their moments.
+    @AppStorage("showsConversationDrawer", store: Prefs.defaults) private var showsConversation = false
+    /// N-1: the turn to bring into view when the conversation opens on it.
+    @State private var focusTurn: String?
 
     private var job: Job? { state.job(meeting.id) }
 
@@ -68,21 +71,30 @@ struct MeetingDetail: View {
                 let text = min(geo.size.width - chat, measure ?? .infinity) - 2 * Paper.Space.pageX
                 HStack(spacing: 0) {
                     FrontPage(meeting: meeting, job: job, query: pageQuery,
-                              // Two columns when each gets a readable line (about 34 characters).
-                              wide: text >= 560,
+                              // The notes and who does what side by side when the notes keep a readable line.
+                              wide: text >= 720,
                               // One column reads best at a book's measure, not the window's width.
                               measure: measure,
                               detailsOpen: $detailsOpen, editingTitle: $editingTitle,
                               onPlay: job == nil && MeetingPlayer.canPlay(meeting)
                                   ? { reveal(); player.play(turn: $0, in: meeting) } : nil,
                               onClip: job == nil && MeetingPlayer.canPlay(meeting) // W-1
-                                  ? { reveal(); player.playClip($0, seconds: $1, in: meeting) } : nil)
+                                  ? { reveal(); player.playClip($0, seconds: $1, in: meeting) } : nil,
+                              player: job == nil && MeetingPlayer.canPlay(meeting) ? player : nil, // N-1
+                              onSeek: { seconds in
+                                  player.load(meeting: meeting)
+                                  player.play(from: seconds)
+                              },
+                              onShow: { turn in
+                                  focusTurn = turn.id
+                                  reveal()
+                              })
                     if showsPanel {
                         ConversationColumn(meeting: meeting,
                                            turns: transcribing ? (job?.liveTurns ?? []).sorted { $0.start < $1.start } : meeting.turns,
                                            live: transcribing, query: query, findText: $findText, finding: $finding,
                                            player: player, enabled: job == nil,
-                                           emptyText: emptyConversation)
+                                           emptyText: emptyConversation, focus: focusTurn)
                             // A floating panel: rounded, a hairline, a soft wide
                             // shadow, inset from the window's edges.
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

@@ -232,8 +232,14 @@ struct ReprocessTool {
         let started = Date()
         do {
             let result = try await summarizer.summarize(meeting.transcriptText, context: SummaryContext(info, userName: Prefs.userName)) { _ in }
-            try store.saveSummary(TodoFiles.keepingTicks(result.markdown, in: folder), in: folder)
-            meeting.summary = result.markdown
+            // N-1: every line's time checked against the transcript, as AppState does.
+            let notesLanguage = summarizer.prompt.language
+            let grounded = NotesGrounding.ground(result.markdown, turns: meeting.turns,
+                                                 trustTimes: notesLanguage != nil && notesLanguage != info.language)
+            print("[reprocess] times: \(NotesGroundingReport.line(before: result.markdown, after: grounded))")
+            try? result.markdown.write(to: folder.appendingPathComponent("summary.raw.md"), atomically: true, encoding: .utf8)
+            try store.saveSummary(TodoFiles.keepingTicks(grounded, in: folder), in: folder)
+            meeting.summary = grounded
             if info.titleIsDefault, let title = result.title {
                 info.title = title
                 info.titleIsDefault = false

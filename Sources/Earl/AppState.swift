@@ -492,8 +492,14 @@ final class AppState: ObservableObject {
                         }
                     }
                 }
+                // N-1: every line's time checked against the transcript once, here,
+                // so summary.md stays true when the transcript or audio is gone.
+                let notesLanguage = summarizer.prompt.language
+                let grounded = NotesGrounding.ground(
+                    result.markdown, turns: meeting.turns,
+                    trustTimes: notesLanguage != nil && notesLanguage != meeting.info.language)
                 // R3-2: keep ticks on items that are still there.
-                try store.saveSummary(TodoFiles.keepingTicks(result.markdown, in: meeting.folder), in: meeting.folder)
+                try store.saveSummary(TodoFiles.keepingTicks(grounded, in: meeting.folder), in: meeting.folder)
                 update(id) {
                     if $0.titleIsDefault, let title = result.title {
                         $0.title = title

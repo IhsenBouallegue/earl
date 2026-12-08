@@ -3,7 +3,7 @@ import Foundation
 /// E-1: how Earl reads the sections of a meeting's notes, shared by the
 /// front page (FrontPageNotes) and the bench.
 package enum NotesSections {
-    package enum Kind { case summary, decisions, actions, open, other, since, points, answered } // S-1: since; K-1: points, answered
+    package enum Kind { case summary, decisions, actions, open, other, since, points, answered, topics, discussed } // S-1: since; K-1: points, answered; N-1: topics, discussed
 
     /// Headings are asked for in English, but older notes and some models
     /// write them in the meeting's language.
@@ -13,6 +13,9 @@ package enum NotesSections {
         // S-1: first, so "Since last time: open items" isn't taken for open questions.
         if has(["since last time", "since the last", "seit dem letzten", "seit letztem"]) { return .since }
         if has(["round the table", "runde"]) { return .summary }
+        // N-1: the meeting's topics by start time, and what was said on them.
+        if h == "topics" || h == "themen" { return .topics }
+        if h == "discussed" || h == "besprochen" { return .discussed }
         // K-1: before "question" (open) and "for you" (actions).
         if has(["questions asked", "q&a", "q & a", "asked and answered", "fragen und antworten", "gestellte fragen"]) {
             return .answered
@@ -29,7 +32,13 @@ package enum NotesSections {
         return .other
     }
 
-    package static func bulletText(_ line: String) -> String {
+    /// The bullet's text; its time ("[01:21]", N-1) left off unless `keepsTime`.
+    package static func bulletText(_ line: String, keepsTime: Bool = false) -> String {
+        let text = bulletBody(line)
+        return keepsTime ? text : NoteStamp.strip(text)
+    }
+
+    private static func bulletBody(_ line: String) -> String {
         var s = Substring(line)
         if let first = s.first, "-*•+".contains(first), s.dropFirst().first == " " {
             s = s.dropFirst(2)

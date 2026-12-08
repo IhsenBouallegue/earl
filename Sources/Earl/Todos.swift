@@ -18,6 +18,8 @@ struct ActionItem: Identifiable, Hashable {
     let owner: String?
     let text: String
     var done: Bool
+    /// N-1: when it was agreed, checked against the transcript when the notes were written.
+    var seconds: Double? = nil
 
     var id: String { "\(meetingID)#\(line)" }
     /// Stable across edits that keep the task's words, and across renamed owners
@@ -35,9 +37,10 @@ enum ActionItems {
 
     static func parseLine(_ line: String, meetingID: String, index: Int) -> ActionItem? {
         guard let (done, rest) = checkbox(line) else { return nil }
-        let (owner, text) = splitOwner(rest)
+        let (body, seconds) = NoteStamp.split(rest) // N-1: "… [01:21]"
+        let (owner, text) = splitOwner(body)
         guard !text.isEmpty else { return nil }
-        return ActionItem(meetingID: meetingID, line: index, owner: owner, text: text, done: done)
+        return ActionItem(meetingID: meetingID, line: index, owner: owner, text: text, done: done, seconds: seconds)
     }
 
     /// "- [ ] rest" → (false, "rest"); also "* [x]", "+ [X]" and "1. [ ]".

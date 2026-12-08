@@ -61,7 +61,11 @@ extension Steps {
                             extra: ["owner %": 100 * Double(score.rightOwner) / Double(max(1, score.found)),
                                     "recall %": 100 * Double(score.found) / Double(max(1, score.expected)),
                                     "extra items": Double(score.extra), "language ok": Double(score.languageRight),
-                                    "tok/s": result.tokensPerSecond ?? 0, "thinking chars": Double(thinking)]))
+                                    "tok/s": result.tokensPerSecond ?? 0, "thinking chars": Double(thinking),
+                                    // N-1: lines with a time, and the share of those times Earl's check kept as given.
+                                    "timed %": 100 * Double(score.stamped) / Double(max(1, score.lines)),
+                                    "times right %": 100 * Double(score.verified) / Double(max(1, score.stamped)),
+                                    "topics": Double(score.topics)]))
                     }
                 }
             }

@@ -18,6 +18,8 @@ struct ConversationColumn: View {
     /// Playback and naming are off while the meeting is processed.
     let enabled: Bool
     var emptyText = "Nothing was said, or it hasn't been transcribed yet."
+    /// N-1: a turn to bring into view (a note's moment, opened without audio).
+    var focus: String?
 
     @FocusState private var findFocused: Bool
     @State private var currentTurnID: String?
@@ -65,7 +67,12 @@ struct ConversationColumn: View {
                     }
                 }
                 .onAppear {
-                    if let first = found.first { proxy.scrollTo(first.id, anchor: .center) }
+                    if let focus { proxy.scrollTo(focus, anchor: .center) }
+                    else if let first = found.first { proxy.scrollTo(first.id, anchor: .center) }
+                }
+                .onChange(of: focus) { _, id in
+                    guard let id else { return }
+                    withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }
                 }
             }
         }
