@@ -295,6 +295,41 @@ Right face while exactly one remote person talks:
 - Sortformer tracks at most 4 voices.
 - Measured with `tools/lab.sh live-speakers sortformer` (presets clean, realistic, hard; seeds 1–2).
 
+### Nemotron 3 Diarization against it (FluidAudio 0.18.5), December 2026
+
+`tools/lab.sh live-speakers sortformer,nemotron3` and `nemotron3:fast`, seeds 1–2,
+5 min meetings, 100 ms slices, M3 Max, debug build. Nemotron 3 runs its `low`
+preset (model card, 1.04 s latency, 0.72 s per call, `.all` compute units) and
+`fast` (same latency, 40-frame FIFO); Sortformer is the app's fast v2.1
+palettized. Nemotron's eight slots go to `LiveFaces` as they are (it takes
+any slot count). Ranges are the two seeds.
+
+| Preset | Engine | Right face | Switch | s per audio s | CPU s per audio s | Peak MB |
+|---|---|---|---|---|---|---|
+| clean | sortformer | 92.3–93.0 % | 0.34–0.35 s | 0.05–0.07 | 0.024–0.028 | 232–251 |
+| | nemotron3 low | 83.8–85.3 % | 0.75–0.77 s | 0.07 | 0.016–0.018 | 236–256 |
+| | nemotron3 fast | 83.8–85.3 % | 0.75 s | 0.03 | 0.009–0.010 | 218–238 |
+| realistic | sortformer | 66.2–87.8 % | 0.40–0.53 s | 0.05 | 0.020–0.023 | 204–271 |
+| | nemotron3 low | 74.1–74.6 % | 0.74–0.87 s | 0.06 | 0.015–0.017 | 207–227 |
+| | nemotron3 fast | 73.7–77.1 % | 0.75–0.84 s | 0.03 | 0.009 | 258 |
+| hard | sortformer | 74.1–86.2 % | 0.36–0.37 s | 0.05 | 0.021–0.023 | 203–204 |
+| | nemotron3 low | 67.6–82.8 % | 0.72–0.77 s | 0.06 | 0.016 | 207 |
+| | nemotron3 fast | 66.8–81.3 % | 0.76 s | 0.03 | 0.010 | 217–258 |
+
+Mean right face: Sortformer 83.3 %, Nemotron 3 `low` 78.0 %, `fast` 78.0 %.
+
+- Nemotron 3 returns only final frames; Sortformer also gives tentative
+  ones, which the stage uses for who talks now. That probably explains most
+  of the doubled switch delay (not measured separately).
+- Eight slots helped once: hard-1 gave all 5 voices a face (Sortformer 4).
+  realistic-1 merged a voice that Sortformer kept.
+- The `verylow` preset (0.64 s) failed to download from the hub
+  (`monolithic/v2`), so it was not measured.
+
+**Verdict:** keep Sortformer. Nemotron 3 is 5 points less often right and
+switches faces twice as late. It wins only on cost (`fast` uses about 40 % of
+Sortformer's CPU).
+
 ## Echo cleanup (R2-4), `speakers` preset, 3 seeds, 726 own words
 
 Measured with `tools/lab.sh echo echo --presets speakers --seeds 1,2,3` (the

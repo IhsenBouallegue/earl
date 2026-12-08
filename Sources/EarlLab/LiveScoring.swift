@@ -22,9 +22,9 @@ enum LiveScoring {
 
     // MARK: Option A
 
-    /// Runs the app's tracker with the streaming model, as the stage does.
-    static func runA(_ audio: [Float], models: SortformerModels, config: SortformerConfig) -> Run {
-        let tracker = LiveSpeakerTracker(diarizer: SortformerStream(models: models, config: config))
+    /// Runs the app's tracker with a streaming model, as the stage does.
+    static func runA(_ audio: [Float], diarizer: LiveDiarizing) -> Run {
+        let tracker = LiveSpeakerTracker(diarizer: diarizer)
         var run = Run()
         var i = 0
         let started = Date()

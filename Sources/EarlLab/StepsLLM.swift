@@ -180,25 +180,45 @@ extension Steps {
         }
     }
 
-    /// The app's live tracker with streaming Sortformer from Earl's models folder.
+    /// The app's live tracker with each streaming diarizer from Earl's models
+    /// folder: Sortformer (the app's), or Nemotron 3 (`nemotron3[:<preset>]`,
+    /// `low` by default), downloaded into `live-speakers-nemotron3` on first use.
     static func liveSpeakers(_ o: LabOptions, _ meetings: [LabMeeting]) async throws -> [Scorecard.Row] {
-        let dir = o.models.appendingPathComponent("live-speakers", isDirectory: true)
-        guard LiveSpeakerModel.isInstalled(in: dir) else { throw LabError.missing("No Sortformer model in \(dir.path).") }
-        var config = LiveSpeakerModel.config
-        if o.params["palettized"] == "1" { config.precision = .palettized }
-        let models = try LiveSpeakerModel.load(from: dir)
         var rows: [Scorecard.Row] = []
-        for m in meetings {
-            guard let truth = m.truth else { throw LabError.usage("live-speakers runs on the synthetic set.") }
-            let audio = try SynthDSP.readAudio(m.system)
-            let (run, wall, cpu, peak) = await Usage.measure { LiveScoring.runA(audio, models: models, config: config) }
-            let s = LiveScoring.score(run, truth: truth, name: m.name)
-            print("[lab] " + s.description)
-            rows.append(Scorecard.Row(meeting: m.name, engine: "sortformer", wordsLost: nil, lostInOverlaps: nil,
-                                      rightSpeaker: s.accuracy, wallSeconds: wall, cpuSeconds: cpu, peakMB: peak,
-                                      extra: ["voices": Double(s.speakers), "faces": Double(s.faces), "spurious": Double(s.spurious),
-                                              "merged": Double(s.merged.count), "switch s": s.medianSwitch ?? .nan,
-                                              "s per s": s.realTime]))
+        for e in o.engines {
+            let make: () -> LiveDiarizing
+            switch e.name {
+            case "nemotron3":
+                let dir = o.models.appendingPathComponent("live-speakers-nemotron3", isDirectory: true)
+                let preset = e.variant ?? LiveSpeakerModel3.defaultPreset
+                guard let model = LiveSpeakerModel3(in: dir, preset: preset) else { throw LabError.usage("No Nemotron 3 preset \(preset).") }
+                if !model.isInstalled {
+                    print("[lab] downloading Nemotron 3 (\(preset)) into \(dir.path)")
+                    try await model.download { _ in }
+                }
+                let models = try model.load()
+                make = { Nemotron3Stream(models: models, config: model.config) }
+            default:
+                let dir = o.models.appendingPathComponent("live-speakers", isDirectory: true)
+                guard LiveSpeakerModel.isInstalled(in: dir) else { throw LabError.missing("No Sortformer model in \(dir.path).") }
+                var config = LiveSpeakerModel.config
+                if o.params["palettized"] == "1" { config.precision = .palettized }
+                let models = try LiveSpeakerModel.load(from: dir)
+                make = { SortformerStream(models: models, config: config) }
+            }
+            for m in meetings {
+                guard let truth = m.truth else { throw LabError.usage("live-speakers runs on the synthetic set.") }
+                let audio = try SynthDSP.readAudio(m.system)
+                let diarizer = make()
+                let (run, wall, cpu, peak) = await Usage.measure { LiveScoring.runA(audio, diarizer: diarizer) }
+                let s = LiveScoring.score(run, truth: truth, name: m.name)
+                print("[lab] \(e.label) " + s.description)
+                rows.append(Scorecard.Row(meeting: m.name, engine: e.label, wordsLost: nil, lostInOverlaps: nil,
+                                          rightSpeaker: s.accuracy, wallSeconds: wall, cpuSeconds: cpu, peakMB: peak,
+                                          extra: ["voices": Double(s.speakers), "faces": Double(s.faces), "spurious": Double(s.spurious),
+                                                  "merged": Double(s.merged.count), "switch s": s.medianSwitch ?? .nan,
+                                                  "s per s": s.realTime]))
+            }
         }
         return rows
     }

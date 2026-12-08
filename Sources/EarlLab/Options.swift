@@ -29,7 +29,7 @@ struct LabOptions: Equatable {
                   [--presets a,b] [--seeds 1,2] [--minutes M] [--models DIR] [--whisper-cli PATH] [--meetings a:b]
       steps and engines: asr whisper[:<model file>] parakeet ultra · speakers pyannote · echo echo
                          notes lmstudio:<model> ollama:<model> custom:<model> (--set series: earlier notes in the prompt)
-                         names lmstudio:<model> ollama:<model> · voices pyannote · live-speakers sortformer
+                         names lmstudio:<model> ollama:<model> · voices pyannote · live-speakers sortformer nemotron3[:<preset>]
                          live nemotron[:<language>] (--set all: synthetic and golden; --param reset=3 reference=<golden dir>)
     """
 
@@ -96,7 +96,7 @@ extension LabOptions.Step {
         case .echo: ["echo"]
         case .notes: ["lmstudio", "ollama", "custom"]
         case .names: ["lmstudio", "ollama"]
-        case .liveSpeakers: ["sortformer"]
+        case .liveSpeakers: ["sortformer", "nemotron3"]
         case .live: ["nemotron"]
         }
     }
