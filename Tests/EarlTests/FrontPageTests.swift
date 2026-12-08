@@ -141,4 +141,41 @@ struct FrontPageTests {
         #expect(PageWords(language: "en").yourTodos == "Your to-dos")
         #expect(PageWords(language: nil).stillOpen == "Still open")
     }
+
+    // A stand-up's round the table is per person, not Earl's paragraph.
+    @Test func roundTheTableIsPeople() {
+        let notes = FrontPageNotes.parse("""
+            ## Round the table
+            - Nina: fix is in review.
+            - **Sam**: no blockers.
+            ## Summary
+            - A short one.
+            """, meetingID: "m")
+        #expect(notes.rounds.count == 2)
+        #expect(notes.summary == ["A short one."])
+        #expect(PersonLine.split(notes.rounds[1]).name == "Sam")
+        #expect(PersonLine.sentence(PersonLine.split(notes.rounds[0]).text) == "Fix is in review.")
+        #expect(FrontPageNotes.parse("## Runde\n- Anna: läuft", meetingID: "m").rounds == ["Anna: läuft"])
+    }
+
+    // Everyone else by person: first-named first, open lines before ticked
+    // ones, people with nothing left last, lines with no owner at the end.
+    @Test func everyoneElseByPerson() {
+        let items = ActionItems.parse("""
+            - [x] Priya: Share the dashboard
+            - [ ] Tom: Confirm timing
+            - [ ] Find an owner for the admin flow
+            - [x] Tom: Send the copy
+            - [ ] tom: Book the room
+            """, meetingID: "m")
+        let groups = PersonLine.groups(items)
+        #expect(groups.map(\.owner) == ["Tom", nil, "Priya"])
+        #expect(groups[0].items.map(\.text) == ["Confirm timing", "Book the room", "Send the copy"])
+    }
+
+    @Test func groupsShowAFewThenOpen() {
+        #expect(NotesColumns.shownCount(6, open: false) == 6) // "1 more" would save nothing
+        #expect(NotesColumns.shownCount(9, open: false) == NotesColumns.cap)
+        #expect(NotesColumns.shownCount(9, open: true) == 9)
+    }
 }

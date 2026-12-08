@@ -218,7 +218,9 @@ struct NotesKindTests {
         #expect(notes.open.isEmpty && notes.decisions.isEmpty)
         #expect(FrontPageNotes.kind(of: "Fragen und Antworten") == .answered)
         #expect(FrontPageNotes.kind(of: "Open questions") == .open)
-        #expect(NotesColumns.overflows(FrontPageNotes(points: ["a", "b", "c"]), userName: nil))
+        #expect(!NotesColumns.overflows(FrontPageNotes(points: ["a", "b", "c"]), userName: nil))
+        #expect(!NotesColumns.overflows(FrontPageNotes(points: Array(repeating: "a", count: 6)), userName: nil))
+        #expect(NotesColumns.overflows(FrontPageNotes(points: Array(repeating: "a", count: 7)), userName: nil))
     }
 
     @Test func seriesContextForListeningKinds() {

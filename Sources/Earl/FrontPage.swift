@@ -27,6 +27,8 @@ struct FrontPageNotes: Equatable {
     var points: [String] = []
     /// K-1: questions asked, with the answers given.
     var answered: [String] = []
+    /// A stand-up's round the table: one "Name: update" line per person.
+    var rounds: [String] = []
     /// Every checkbox line, in any section.
     var todos: [ActionItem] = []
     /// Sections the page has no place for, kept for the full summary.
@@ -34,7 +36,13 @@ struct FrontPageNotes: Equatable {
 
     var isEmpty: Bool {
         summary.isEmpty && decisions.isEmpty && open.isEmpty && todos.isEmpty && other.isEmpty && since.isEmpty
-            && points.isEmpty && answered.isEmpty
+            && points.isEmpty && answered.isEmpty && rounds.isEmpty
+    }
+
+    /// "Round the table", "Runde": per-person updates, not a summary to read as one paragraph.
+    static func isRoundTable(_ heading: String) -> Bool {
+        let h = heading.lowercased()
+        return h.contains("round the table") || h.contains("runde")
     }
 
     /// Headings are asked for in English, but older notes and some models
@@ -44,12 +52,14 @@ struct FrontPageNotes: Equatable {
     static func parse(_ markdown: String, meetingID: String) -> FrontPageNotes {
         var notes = FrontPageNotes()
         var kind = Kind.summary
+        var inRounds = false
         for (index, raw) in markdown.components(separatedBy: "\n").enumerated() {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty else { continue }
             if line.hasPrefix("#") {
                 let heading = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
                 kind = Self.kind(of: heading)
+                inRounds = kind == .summary && isRoundTable(heading)
                 if kind == .other { notes.other.append(Section(title: heading, bullets: [])) }
                 continue
             }
@@ -60,7 +70,8 @@ struct FrontPageNotes: Equatable {
             let text = bulletText(line)
             guard !text.isEmpty else { continue }
             switch kind {
-            case .summary: notes.summary.append(text)
+            case .summary:
+                if inRounds { notes.rounds.append(text) } else { notes.summary.append(text) }
             case .decisions: notes.decisions.append(text)
             case .open: notes.open.append(text)
             case .since: notes.since.append(text) // S-1
@@ -253,6 +264,10 @@ struct PageWords {
     var worthKeeping = "Worth remembering"
     var answered = "Asked and answered"
     var forYou = "For you"
+    var roundTable = "Round the table"
+    var nothingForYou = "Nothing for you this time."
+    /// Over to-dos the notes give no one.
+    var noOneYet = "No one yet"
 
     init(language: String?) {
         if language == "de" {
@@ -264,6 +279,9 @@ struct PageWords {
             worthKeeping = "Zum Merken"
             answered = "Gefragt und beantwortet"
             forYou = "Für dich"
+            roundTable = "Reihum"
+            nothingForYou = "Diesmal nichts für dich."
+            noOneYet = "Noch niemand"
         }
     }
 
@@ -282,7 +300,8 @@ struct FrontPage: View {
     let wide: Bool
     /// The widest the page reads; nil fills the column.
     var measure: CGFloat?
-    @Binding var expanded: Bool
+    /// How it was recorded and its files, at the foot of the page.
+    @Binding var detailsOpen: Bool
     @Binding var editingTitle: Bool
     /// Plays from a turn; nil without audio.
     var onPlay: ((Turn) -> Void)?
@@ -302,15 +321,17 @@ struct FrontPage: View {
     private var notesText: String { liveNotes?.markdown ?? (job == nil ? meeting.summary : "") }
 
     var body: some View {
-        let notes = FrontPageNotes.parse(notesText, meetingID: meeting.id)
+        let notes = PageMemo.notes(notesText, meetingID: meeting.id)
         let failed = job == nil && meeting.info.status == .failed
+        // The people and Earl's question wait until the conversation is in.
+        let heard = job?.step != .transcribing && job?.step != .queued && !meeting.turns.isEmpty
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HeadlineBlock(meeting: meeting, headline: liveNotes?.headline ?? meeting.info.headline,
                               small: failed, editing: $editingTitle)
                     .padding(.bottom, 14)
                     .settleIn(0, settled)
-                if job?.step != .transcribing && job?.step != .queued && !meeting.turns.isEmpty {
+                if heard {
                     CastRow(meeting: meeting, interactive: job == nil)
                         .padding(.bottom, 18)
                         .settleIn(1, settled)
@@ -320,28 +341,26 @@ struct FrontPage: View {
                     .padding(.bottom, 26)
                     .settleIn(2, settled)
                     .environment(\.notesArrival, arrival)
-                if job?.step != .transcribing && job?.step != .queued && !meeting.turns.isEmpty {
+                if heard {
                     // W-1, after "In short": the summary leads, Earl's question follows.
                     WhosWhoCard(meeting: meeting, interactive: job == nil, onClip: onClip).id(meeting.id)
                         .settleIn(3, settled)
                 }
                 if !notes.since.isEmpty { // S-1
                     SinceLastTime(meeting: meeting, items: notes.since, query: query, interactive: job == nil)
-                        .padding(.bottom, 26)
+                        .padding(.bottom, 30)
                         .settleIn(3, settled)
                 }
                 if !notes.isEmpty {
-                    NotesColumns(meeting: meeting, notes: notes, query: query, wide: wide, expanded: $expanded,
+                    NotesColumns(meeting: meeting, notes: notes, query: query, wide: wide,
                                  interactive: job == nil, onPlay: onPlay)
+                        .id(meeting.id) // a group opened on one meeting stays closed on the next
                         .settleIn(4, settled)
                 }
                 if job == nil {
-                    if expanded {
-                        FullSummary(meeting: meeting, notes: notes, query: query, expanded: $expanded)
-                            .padding(.top, 8)
-                    } else if !NotesColumns.overflows(notes, userName: Prefs.userName) {
-                        MoreLine(text: notes.isEmpty ? "Details" : "Full summary") { expanded = true }
-                    }
+                    DetailsSection(meeting: meeting, open: $detailsOpen)
+                        .padding(.top, notes.isEmpty ? 4 : 34)
+                        .settleIn(5, settled)
                 }
             }
             .frame(maxWidth: measure.map { $0 - 2 * Paper.Space.pageX } ?? .infinity, alignment: .leading)
@@ -389,13 +408,19 @@ struct FrontPage: View {
     @ViewBuilder
     private func lead(_ notes: FrontPageNotes, failed: Bool) -> some View {
         if let job {
-            ProcessingCard(job: job)
+            ProcessingCard(meeting: meeting, job: job)
         } else if failed {
             FailedCard(meeting: meeting)
         } else if !notes.summary.isEmpty {
             let briefing = FrontPageNotes.briefing(notes.summary)
-            BriefingCard(text: briefing.text, query: query) { new in // E-1
+            let rest = Array(notes.summary.dropFirst(briefing.count))
+            BriefingCard(text: briefing.text, query: query, onEdit: { new in // E-1
                 state.editBriefing(meetingID: meeting.id, bullets: Array(notes.summary.prefix(briefing.count)), to: new)
+            }) {
+                if !rest.isEmpty {
+                    BriefingMore(meeting: meeting, bullets: rest, query: query, interactive: job == nil)
+                        .id(meeting.id)
+                }
             }
         } else if !meeting.summary.isEmpty {
             EmptyView()
@@ -408,7 +433,7 @@ struct FrontPage: View {
                     .disabled(state.isBusy(meeting.id))
             }
         } else {
-            BriefingCard(lead: EarlVoice.nothingYet, text: "Nothing was said, or it hasn't been transcribed.") {
+            BriefingCard(lead: EarlVoice.nothingYet, text: emptyText) {
                 if meeting.hasAudio {
                     Button("Transcribe again") { state.retranscribe(meeting.id) }
                         .buttonStyle(.paperSecondary)
@@ -417,24 +442,113 @@ struct FrontPage: View {
             }
         }
     }
+
+    /// A recording with no words in it: say what likely happened, plainly.
+    private var emptyText: String {
+        let d = meeting.info.duration
+        if d > 0 && d < 60 { return "This recording is \(meeting.durationText) long, and I didn't hear anyone speak." }
+        return meeting.hasAudio ? "I didn't hear anyone speak in this recording."
+            : "Nothing was said, and the recording is gone, so there's nothing to listen back to."
+    }
 }
 
-/// "› 1 more · Full summary" and friends.
+/// "› 3 more points" and friends: one quiet line that opens or closes something in place.
 struct MoreLine: View {
     var text: String
+    /// A chevron that turns when open, for lines that toggle.
+    var open: Bool?
     var action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            Text("› " + text)
-                .font(.system(size: 14))
-                .foregroundStyle(hovering ? Paper.ink : Paper.inkMuted)
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .rotationEffect(.degrees(open == true ? 90 : 0))
+                Text(text).font(.system(size: 14))
+            }
+            .foregroundStyle(hovering ? Paper.ink : Paper.inkMuted)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .padding(.top, 2)
+        .animation(.easeOut(duration: 0.18), value: open)
+    }
+}
+
+/// The summary points past Earl's paragraph, inside his card: closed, one
+/// line; open, the points, with the same line to close them. A search that
+/// matches one of them opens them.
+struct BriefingMore: View {
+    let meeting: Meeting
+    let bullets: [String]
+    var query = ""
+    var interactive = true
+
+    @State private var open = false
+
+    var body: some View {
+        let found = bullets.contains { PageText.matches($0, query: query) }
+        let shown = open || found
+        VStack(alignment: .leading, spacing: 8) {
+            if shown {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(Array(bullets.enumerated()), id: \.offset) { _, b in
+                        EditableBullet(meetingID: meeting.id, raw: b, display: PageText.attributed(b, query: query),
+                                       enabled: interactive) // E-1
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            if !found {
+                MoreLine(text: open ? "Fewer points" : bullets.count == 1 ? "1 more point" : "\(bullets.count) more points",
+                         open: open) {
+                    withAnimation(.spring(duration: 0.3, bounce: 0)) { open.toggle() }
+                }
+            }
+        }
+    }
+}
+
+/// The foot of every meeting: how it was recorded and its files, one line
+/// until you open it.
+struct DetailsSection: View {
+    let meeting: Meeting
+    @Binding var open: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Rectangle().fill(Paper.hairline).frame(height: 1)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                MoreLine(text: "Details", open: open) {
+                    withAnimation(.spring(duration: 0.3, bounce: 0)) { open.toggle() }
+                }
+                if !open, let line = summaryLine {
+                    Text(line)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Paper.inkMuted)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            if open {
+                MeetingDetailsTab(meeting: meeting)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    /// What the details hold, in a few words: "Zoom · English · 2 files kept".
+    private var summaryLine: String? {
+        var parts: [String] = []
+        if let app = meeting.info.callApp {
+            parts.append(CallApps.shortName(name: app, bundleID: meeting.info.callAppBundleID))
+        }
+        if let language = meeting.info.language { parts.append(Prefs.languageName(language)) }
+        parts.append(meeting.hasAudio ? "Audio kept" : "No audio kept")
+        return parts.count > 1 ? parts.joined(separator: " · ") : nil
     }
 }
 
@@ -466,12 +580,19 @@ struct HeadlineBlock: View {
     }
     private var showsTitleLine: Bool { headline != nil && headline != meeting.info.title }
 
+    /// 34 pt as designed; a long headline (real ones run to 90 characters)
+    /// steps down so it stays within three lines beside the conversation.
+    private var size: CGFloat {
+        if small { return 26 }
+        return shownHeadline.count > 64 ? 29 : shownHeadline.count > 48 ? 31 : 34
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: PageGrid.subline) {
             if editing && !showsTitleLine {
-                titleField.font(.paperHeadline(size: small ? 26 : 34))
+                titleField.font(.paperHeadline(size: size))
             } else if editingHeadline, let headline { // E-1
-                NoteField(original: headline, font: .paperHeadline(size: small ? 26 : 34), lineSpacing: 1,
+                NoteField(original: headline, font: .paperHeadline(size: size), lineSpacing: 1,
                           hint: "Return saves · Esc cancels · empty shows the title") { new in
                     editingHeadline = false
                     if let new, new != headline { state.editHeadline(meetingID: meeting.id, to: new) }
@@ -480,7 +601,7 @@ struct HeadlineBlock: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     // "20 %" stays on one line.
                     Text(shownHeadline.replacingOccurrences(of: " %", with: "\u{00A0}%"))
-                        .font(.paperHeadline(size: small ? 26 : 34))
+                        .font(.paperHeadline(size: size))
                         .tracking(-0.4)
                         .lineSpacing(1)
                         .lineLimit(3)
@@ -911,18 +1032,13 @@ struct FailedCard: View {
             }
             }
             if !meeting.isUnreadable {
-            HStack(spacing: 16) {
-                step(done: meeting.hasAudio || meeting.info.duration > 0,
-                     "Recorded \(meeting.durationText)")
-                step(done: transcribed, "Transcribed")
-                if transcribed {
-                    step(done: false, "Notes")
-                } else {
-                    // Not reached: neither done nor failed.
-                    Label("Notes", systemImage: "minus").foregroundStyle(Paper.inkMuted)
-                }
-            }
-            .font(.system(size: 14))
+                StepTrail(steps: [
+                    .init(title: meeting.info.duration > 0 ? "Recorded \(meeting.durationText)" : "Recorded",
+                          phase: meeting.hasAudio || meeting.info.duration > 0 ? .done : .failed),
+                    .init(title: "Transcript", phase: transcribed ? .done : .failed),
+                    // Not reached when the transcript failed: neither done nor failed.
+                    .init(title: "Notes", phase: transcribed ? .failed : .waiting),
+                ])
             }
         }
         .padding(.vertical, 16)
@@ -932,27 +1048,31 @@ struct FailedCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Paper.hairline))
     }
 
-    private func step(done: Bool, _ text: String) -> some View {
-        Label(text, systemImage: done ? "checkmark" : "xmark")
-            .foregroundStyle(done ? Paper.ok : Paper.error)
-    }
 }
 
 // MARK: - Decided, open, to-dos
 
-/// Decided and Still open on the left, your to-dos and everyone else's on the
-/// right. Two items per group; the rest behind "› N more".
+/// What it was about on the left (Round the table, Decided, Still open, …),
+/// who does what on the right: Your to-dos, then Everyone else by person.
+/// Every line is on the page; a long group shows its first lines and opens
+/// the rest in place.
 struct NotesColumns: View {
     @EnvironmentObject private var state: AppState
     let meeting: Meeting
     let notes: FrontPageNotes
     let query: String
     let wide: Bool
-    @Binding var expanded: Bool
     var interactive = true
     var onPlay: ((Turn) -> Void)?
 
-    static let preview = 2
+    /// Groups opened past their first lines.
+    @State private var opened: Set<String> = []
+
+    /// Lines a group shows before "› N more". One more than that shows whole:
+    /// "› 1 more" would take a line to save one.
+    static let cap = 5
+
+    static func shownCount(_ count: Int, open: Bool) -> Int { open || count <= cap + 1 ? count : cap }
 
     static func split(_ todos: [ActionItem], userName: String?) -> (mine: [ActionItem], others: [ActionItem]) {
         let mine = todos.filter { ActionItems.isMine(owner: $0.owner, userName: userName) }
@@ -960,107 +1080,309 @@ struct NotesColumns: View {
         return (mine, others)
     }
 
-    /// Whether any group has more than it shows collapsed (then its "› N more"
-    /// line leads to the full summary).
+    /// Whether any group has more than it shows at first.
     static func overflows(_ notes: FrontPageNotes, userName: String?) -> Bool {
         let (mine, others) = split(notes.todos, userName: userName)
-        return [notes.decisions.count, notes.open.count, notes.points.count, notes.answered.count,
-                mine.filter { !$0.done }.count,
-                others.filter { !$0.done }.count].contains { $0 > preview }
+        return [notes.decisions.count, notes.open.count, notes.points.count, notes.answered.count, notes.rounds.count,
+                mine.count, others.count].contains { shownCount($0, open: false) < $0 }
     }
 
     var body: some View {
         let words = PageWords(language: meeting.info.language)
         let (mine, others) = Self.split(notes.todos, userName: Prefs.userName)
         let kind = meeting.info.notesKind.flatMap(MeetingKind.init(rawValue:)) ?? .general // K-1
-        let left = !notes.decisions.isEmpty || !notes.open.isEmpty || !notes.points.isEmpty || !notes.answered.isEmpty
-        let right = !mine.isEmpty || !others.isEmpty
-        let leftColumn = VStack(alignment: .leading, spacing: 22) {
-            if !notes.points.isEmpty { // K-1
-                group(words.points(kind), count: nil) { bullets(notes.points, marked: 1) }
-            }
-            if !notes.decisions.isEmpty {
-                group(words.decided, count: nil) {
-                    bullets(notes.decisions, marked: 1)
-                }
-            }
-            if !notes.open.isEmpty {
-                group(words.stillOpen, count: nil) { bullets(notes.open, marked: 0) }
-            }
-            if !notes.answered.isEmpty { // K-1
-                group(words.answered, count: nil) { bullets(notes.answered, marked: 0) }
-            }
+        let other = Array(notes.other.enumerated()).filter { !$0.element.bullets.isEmpty }
+        let right = !notes.todos.isEmpty
+        let leftColumn = VStack(alignment: .leading, spacing: 28) {
+            if !notes.rounds.isEmpty { group(words.roundTable) { roundTable(notes.rounds) } }
+            if !notes.points.isEmpty { group(words.points(kind)) { bullets("points", notes.points, marked: 1) } } // K-1
+            if !notes.decisions.isEmpty { group(words.decided) { bullets("decided", notes.decisions, marked: 1) } }
+            if !notes.open.isEmpty { group(words.stillOpen) { bullets("open", notes.open, marked: 0) } }
+            if !notes.answered.isEmpty { group(words.answered) { bullets("answered", notes.answered, marked: 0) } } // K-1
+            otherGroups(other)
         }
-        let rightColumn = VStack(alignment: .leading, spacing: 22) {
-            if !mine.isEmpty {
-                group(kind.isListening ? words.forYou : words.yourTodos, count: nil) { tickets(mine, mine: true) }
-            }
-            if !others.isEmpty {
-                group(words.everyoneElse, count: others.filter { !$0.done }.count) { tickets(others, mine: false) }
+        let yoursGroup = group(kind.isListening ? words.forYou : words.yourTodos) {
+            if mine.isEmpty {
+                Text(words.nothingForYou)
+                    .font(.paperBody)
+                    .foregroundStyle(Paper.inkMuted)
+            } else {
+                yours(mine)
             }
         }
         // Wide, the columns keep their places even when one is empty: your
         // to-dos are always on the right, on every page.
         if wide && right {
-            HStack(alignment: .top, spacing: Paper.Space.xl) {
+            HStack(alignment: .top, spacing: Paper.Space.xl + 6) {
                 leftColumn.frame(maxWidth: .infinity, alignment: .topLeading)
-                rightColumn.frame(maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 28) {
+                    yoursGroup
+                    if !others.isEmpty {
+                        group(words.everyoneElse, count: others.filter { !$0.done }.count) { everyoneElse(others, words: words) }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+        } else if !right {
+            leftColumn
         } else {
-            VStack(alignment: .leading, spacing: 22) {
-                if left { leftColumn }
-                if right { rightColumn }
+            // One column: in the order you'd read the meeting back. What it
+            // was about, what was decided, what's yours, then the rest.
+            VStack(alignment: .leading, spacing: 28) {
+                if !notes.rounds.isEmpty { group(words.roundTable) { roundTable(notes.rounds) } }
+                if !notes.points.isEmpty { group(words.points(kind)) { bullets("points", notes.points, marked: 1) } }
+                if !notes.decisions.isEmpty { group(words.decided) { bullets("decided", notes.decisions, marked: 1) } }
+                yoursGroup
+                if !notes.open.isEmpty { group(words.stillOpen) { bullets("open", notes.open, marked: 0) } }
+                if !notes.answered.isEmpty { group(words.answered) { bullets("answered", notes.answered, marked: 0) } }
+                if !others.isEmpty {
+                    group(words.everyoneElse, count: others.filter { !$0.done }.count) { everyoneElse(others, words: words) }
+                }
+                otherGroups(other)
             }
         }
     }
 
-    private func group(_ title: String, count: Int?, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func otherGroups(_ other: [EnumeratedSequence<[FrontPageNotes.Section]>.Element]) -> some View {
+        ForEach(other, id: \.offset) { i, section in
+            group(section.title) { bullets("other\(i)", section.bullets, marked: 0) }
+        }
+    }
+
+    private func group(_ title: String, count: Int? = nil, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title).font(.paperTitle).foregroundStyle(Paper.ink)
                 if let count, count > 0 {
                     Text("\(count)").font(.system(size: 13)).foregroundStyle(Paper.inkMuted)
                 }
             }
+            .accessibilityAddTraits(.isHeader)
             content()
+        }
+    }
+
+    private func isOpen(_ key: String) -> Bool { opened.contains(key) }
+
+    @ViewBuilder
+    private func more(_ key: String, total: Int, shown: Int) -> some View {
+        if total > Self.cap + 1 && interactive {
+            let open = isOpen(key)
+            MoreLine(text: open ? "Fewer" : "\(total - shown) more", open: open) {
+                withAnimation(.spring(duration: 0.3, bounce: 0)) {
+                    if open { opened.remove(key) } else { opened.insert(key) }
+                }
+            }
         }
     }
 
     /// `marked`: how many of the first bullets get the highlighter (at most two a page).
     @ViewBuilder
-    private func bullets(_ items: [String], marked: Int) -> some View {
-        let shown = expanded ? items : Array(items.prefix(Self.preview))
-        VStack(alignment: .leading, spacing: 5) {
+    private func bullets(_ key: String, _ items: [String], marked: Int) -> some View {
+        // A search opens the group, so what it found is on the page.
+        let found = items.dropFirst(Self.cap).contains { PageText.matches($0, query: query) }
+        let shown = Array(items.prefix(Self.shownCount(items.count, open: isOpen(key) || found)))
+        VStack(alignment: .leading, spacing: 7) {
             ForEach(Array(shown.enumerated()), id: \.offset) { i, text in
                 EditableBullet(meetingID: meeting.id, raw: text, display: PageText.attributed(text, query: query), // E-1
                                marked: i < min(marked, 2), enabled: interactive)
             }
-            more(items.count - shown.count)
+            if !found { more(key, total: items.count, shown: shown.count) }
         }
     }
 
+    /// A stand-up's round the table: each person's face and name, their update under it.
     @ViewBuilder
-    private func tickets(_ items: [ActionItem], mine: Bool) -> some View {
-        // Open items first; ticked ones only in the full summary.
-        let open = items.filter { !$0.done }
-        let shown = expanded ? open + items.filter(\.done) : Array(open.prefix(Self.preview))
+    private func roundTable(_ lines: [String]) -> some View {
+        let shown = Array(lines.prefix(Self.shownCount(lines.count, open: isOpen("rounds"))))
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+                let split = PersonLine.split(line)
+                PersonBlock(meeting: meeting, owner: split.name, fallback: nil) {
+                    EditableLine(text: split.text, enabled: interactive && !state.isBusy(meeting.id), onSave: { new in
+                        let prefix = split.name.map { line.hasPrefix("**") ? "**\($0)**: " : "\($0): " } ?? ""
+                        state.editNoteLine(meetingID: meeting.id, original: line, to: new.isEmpty ? "" : prefix + new)
+                    }) {
+                        Text(PageText.attributed(PersonLine.sentence(split.text), query: query))
+                            .font(.paperBody)
+                            .lineSpacing(3)
+                            .foregroundStyle(Paper.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            more("rounds", total: lines.count, shown: shown.count)
+        }
+    }
+
+    /// Your to-dos: one white list, a box per line. Ticking leaves the line where it is.
+    @ViewBuilder
+    private func yours(_ items: [ActionItem]) -> some View {
+        let shown = Array(items.prefix(Self.shownCount(items.count, open: isOpen("mine"))))
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(shown) { item in
-                TodoTicket(meeting: meeting, item: item, mine: mine, query: query, interactive: interactive,
-                           onPlay: onPlay)
+            VStack(spacing: 0) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
+                    if i > 0 { Rectangle().fill(Paper.hairline).frame(height: 1).padding(.leading, 42) }
+                    TodoTicket(meeting: meeting, item: item, mine: true, query: query, interactive: interactive,
+                               onPlay: onPlay, layout: .row)
+                        .zIndex(Double(shown.count - i)) // the hover pill rides over the next line
+                }
             }
-            if shown.isEmpty && !expanded {
-                Text("All done.").font(.system(size: 14)).foregroundStyle(Paper.inkMuted)
-            }
-            more(expanded ? 0 : open.count - shown.count)
+            .background(Paper.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Paper.hairline))
+            more("mine", total: items.count, shown: shown.count)
         }
     }
 
+    /// Everyone else's to-dos under each person's face and name, in the order
+    /// the notes name them; lines with no one's name last.
     @ViewBuilder
-    private func more(_ hidden: Int) -> some View {
-        if hidden > 0 && interactive {
-            MoreLine(text: "\(hidden) more · Full summary") { withAnimation(.easeOut(duration: 0.2)) { expanded = true } }
+    private func everyoneElse(_ items: [ActionItem], words: PageWords) -> some View {
+        let groups = PersonLine.groups(items)
+        let limit = Self.shownCount(items.count, open: isOpen("others"))
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(Array(groups.enumerated()), id: \.element.key) { g, group in
+                let before = groups.prefix(g).reduce(0) { $0 + $1.items.count }
+                let shown = Array(group.items.prefix(max(0, limit - before)))
+                if !shown.isEmpty {
+                    PersonBlock(meeting: meeting, owner: group.owner, fallback: words.noOneYet) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
+                                TodoTicket(meeting: meeting, item: item, mine: false, query: query,
+                                           interactive: interactive, onPlay: onPlay, layout: .plain)
+                                    .zIndex(Double(shown.count - i))
+                            }
+                        }
+                    }
+                    .zIndex(Double(groups.count - g))
+                }
+            }
+            more("others", total: items.count, shown: min(limit, items.count))
         }
+    }
+}
+
+/// "Nina: update" → ("Nina", "update"). Owners as the notes write them:
+/// "**Nina**: ", "[Nina]: ".
+enum PersonLine {
+    static func split(_ line: String) -> (name: String?, text: String) {
+        let s = ActionItems.splitOwner(line)
+        return (s.owner, s.text)
+    }
+
+    /// "fix is in review" → "Fix is in review": an update reads as a sentence once its name is above it.
+    static func sentence(_ text: String) -> String {
+        guard let first = text.first, first.isLowercase else { return text }
+        return first.uppercased() + text.dropFirst()
+    }
+
+    struct Group: Equatable {
+        var key: String
+        var owner: String?
+        var items: [ActionItem]
+    }
+
+    /// To-dos by owner, in the order owners first appear; no owner last.
+    static func groups(_ items: [ActionItem]) -> [Group] {
+        var out: [Group] = []
+        var unowned: [ActionItem] = []
+        for item in items {
+            guard let owner = item.owner, !owner.isEmpty else { unowned.append(item); continue }
+            let key = ActionItems.normalize(owner)
+            if let i = out.firstIndex(where: { $0.key == key }) {
+                out[i].items.append(item)
+            } else {
+                out.append(Group(key: key, owner: owner, items: [item]))
+            }
+        }
+        if !unowned.isEmpty { out.append(Group(key: "", owner: nil, items: unowned)) }
+        // Open lines first in each group, and people with nothing left to do last.
+        for i in out.indices { out[i].items = out[i].items.filter { !$0.done } + out[i].items.filter(\.done) }
+        let open = out.filter { $0.items.contains { !$0.done } }
+        return open + out.filter { g in !g.items.contains { !$0.done } }
+    }
+}
+
+/// A person's face and name, and what's theirs under it, indented to the name.
+/// The face is their voice's when the notes' name matches one; otherwise
+/// their initial on paper.
+struct PersonBlock<Content: View>: View {
+    let meeting: Meeting
+    let owner: String?
+    /// The label when there's no owner ("No one yet").
+    var fallback: String?
+    @ViewBuilder var content: Content
+
+    static var indent: CGFloat { 32 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PersonLabel(meeting: meeting, owner: owner, fallback: fallback)
+            content.padding(.leading, Self.indent)
+        }
+    }
+}
+
+struct PersonLabel: View {
+    let meeting: Meeting
+    let owner: String?
+    var fallback: String?
+
+    var body: some View {
+        let mine = ActionItems.isMine(owner: owner, userName: Prefs.userName)
+        let speaker = owner.flatMap { FrontPageMatch.speaker(for: $0, in: meeting.speakers) }
+        HStack(spacing: 10) {
+            Group {
+                if mine {
+                    SpeakerAvatar.badge(.me, size: 22)
+                } else if let speaker {
+                    SpeakerAvatar.badge(SpeakerFaces.look(for: speaker.sampleTurn, in: meeting.speakers), size: 22)
+                } else {
+                    InitialBadge(name: owner)
+                }
+            }
+            .accessibilityHidden(true)
+            Text(name(mine: mine, speaker: speaker))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(mine ? Paper.youText : owner == nil ? Paper.inkMuted : Paper.ink)
+                .lineLimit(1)
+        }
+        .help(speaker?.name ?? owner ?? "")
+    }
+
+    private func name(mine: Bool, speaker: Speaker?) -> String {
+        if mine { return "You" }
+        guard let owner else { return fallback ?? "" }
+        // The name as the conversation knows it; first names unless two people share one.
+        if let full = speaker?.name, !full.isEmpty { return Self.short(full, in: meeting) }
+        return owner.hasPrefix("Speaker ") ? owner : Self.short(owner, in: meeting)
+    }
+
+    static func short(_ name: String, in meeting: Meeting) -> String {
+        let first = AttendeeName.firstName(name)
+        let names = meeting.speakers.compactMap(\.name) + (meeting.info.attendees ?? []).map(\.name)
+        let sharing = Set(names.filter { AttendeeName.firstName($0) == first && $0 != first })
+        return sharing.count > 1 ? name : first
+    }
+}
+
+/// Someone the notes name who isn't one of the voices: their initial in a
+/// paper circle, the size of a face badge.
+struct InitialBadge: View {
+    let name: String?
+
+    var body: some View {
+        let initial = name.flatMap { $0.first(where: \.isLetter) }.map { String($0).uppercased() }
+        ZStack {
+            Circle().fill(Paper.paperSoft)
+            Circle().strokeBorder(Paper.ticketDash, lineWidth: 1)
+            if let initial {
+                Text(initial).font(.system(size: 13, weight: .semibold)).foregroundStyle(Paper.inkMuted)
+            } else {
+                Image(systemName: "questionmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Paper.inkMuted)
+            }
+        }
+        .frame(width: 22, height: 22)
     }
 }
 
@@ -1086,9 +1408,11 @@ struct PageBullet: View {
     }
 }
 
-/// A to-do as a ticket. Yours: a checkbox and a dashed border. Everyone
-/// else's: the owner's face and name first. On hover: "▶ 14:10 · Reminders".
+/// A to-do. As a ticket (the To-dos page's look), as a row of your list, or
+/// as a plain line under its owner. Yours have a box; on hover: "▶ 14:10 · Reminders".
 struct TodoTicket: View {
+    enum Layout { case ticket, row, plain }
+
     @EnvironmentObject private var state: AppState
     let meeting: Meeting
     let item: ActionItem
@@ -1096,27 +1420,31 @@ struct TodoTicket: View {
     var query = ""
     var interactive = true
     var onPlay: ((Turn) -> Void)?
+    var layout: Layout = .ticket
 
     @State private var hovering = false
     @State private var editing = false // E-1
 
     var body: some View {
-        let owner = item.owner.map { FrontPageMatch.speaker(for: $0, in: meeting.speakers) } ?? nil
-        let source = FrontPageMatch.sourceTurn(for: item.text, in: meeting.turns)
-        Ticket(mine: mine) {
+        let source = onPlay == nil ? nil : PageMemo.source(for: item.text, in: meeting)
+        framed {
             if mine {
-                Button { state.toggleTodo(item) } label: { TicketBox(checked: item.done) }
+                Button { state.toggleTodo(item) } label: {
+                    // Level with the first line of text, whatever the layout.
+                    TicketBox(checked: item.done).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
+                }
                     .buttonStyle(.plain)
                     .disabled(!interactive)
                     .help(item.done ? "Mark as not done" : "Mark as done")
-            } else if let owner {
+                    .accessibilityLabel(item.done ? "Mark as not done" : "Mark as done")
+            } else if layout == .ticket, let owner = item.owner.flatMap({ FrontPageMatch.speaker(for: $0, in: meeting.speakers) }) {
                 SpeakerAvatar.badge(SpeakerFaces.look(for: owner.sampleTurn, in: meeting.speakers), size: 20)
             }
             if editing { // E-1
                 TodoEditor(meeting: meeting, item: item, mine: mine) { editing = false }
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                label(ownerName: owner.flatMap(\.name).map(AttendeeName.firstName) ?? item.owner.map(AttendeeName.firstName))
+                label
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { if interactive && !state.isBusy(meeting.id) { editing = true } }
@@ -1124,9 +1452,9 @@ struct TodoTicket: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if hovering && interactive && !editing {
-                TicketActions(reminders: state.reminders, meeting: meeting, item: item, mine: mine, source: onPlay == nil ? nil : source,
+                TicketActions(reminders: state.reminders, meeting: meeting, item: item, mine: mine, source: source,
                               onPlay: onPlay, onEdit: { editing = true })
-                    .offset(x: -10, y: 12)
+                    .offset(x: layout == .row ? -10 : 0, y: 12)
                     .transition(.opacity)
             }
         }
@@ -1135,15 +1463,43 @@ struct TodoTicket: View {
         .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
-    private func label(ownerName: String?) -> some View {
+    @ViewBuilder
+    private func framed(@ViewBuilder _ content: () -> some View) -> some View {
+        switch layout {
+        case .ticket:
+            Ticket(mine: mine) { content() }
+        case .row:
+            HStack(alignment: .firstTextBaseline, spacing: 12) { content() }
+                .font(.paperBody)
+                .foregroundStyle(Paper.ink)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        case .plain:
+            // A bullet per line, like the notes beside it, so two to-dos never read as one.
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Text("•").font(.paperBody).foregroundStyle(Paper.inkMuted).accessibilityHidden(true)
+                content()
+            }
+                .font(.paperBody)
+                .foregroundStyle(Paper.ink)
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+    }
+
+    private var label: some View {
         var text = PageText.attributed(item.text, query: query)
-        if !mine, let ownerName {
-            var name = AttributedString(ownerName + " · ")
+        if !mine && layout == .ticket, let owner = item.owner {
+            let speaker = FrontPageMatch.speaker(for: owner, in: meeting.speakers)
+            var name = AttributedString(AttendeeName.firstName(speaker?.name ?? owner) + " · ")
             name.font = .system(size: 15, weight: .semibold)
             text = name + text
         }
         return Text(text)
-            .lineSpacing(2)
+            .lineSpacing(3)
             .strikethrough(item.done, color: Paper.inkMuted)
             .foregroundStyle(item.done ? Paper.inkMuted : Paper.ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -1179,7 +1535,7 @@ private struct TicketActions: View {
                 .help(sent ? "Already in the Earl list in Reminders" : "Send to the Earl list in Reminders")
             }
             if !mine {
-                dot
+                if !item.done { dot }
                 Button(item.done ? "Not done" : "Done") { state.toggleTodo(item) }
             }
             if let onEdit { // E-1
@@ -1212,41 +1568,32 @@ struct TightLabel: LabelStyle {
     }
 }
 
-// MARK: - Full summary
+// MARK: - Kept between redraws
 
-/// Everything: all summary bullets, other sections, and the meeting's details
-/// (calendar or invite, how it was processed, files).
-struct FullSummary: View {
-    let meeting: Meeting
-    let notes: FrontPageNotes
-    let query: String
-    @Binding var expanded: Bool
+/// The page redraws whenever the app's state moves (a download, a level
+/// meter, another meeting's progress). Reading the notes and finding where
+/// each to-do was said are kept, so a long meeting stays quick.
+@MainActor
+enum PageMemo {
+    private static var notesCache: [String: FrontPageNotes] = [:]
+    private static var sourceCache: [String: Turn?] = [:]
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            if !notes.summary.isEmpty {
-                section("Summary", notes.summary)
-            }
-            ForEach(Array(notes.other.enumerated()), id: \.offset) { _, s in
-                if !s.bullets.isEmpty { section(s.title, s.bullets) }
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Details").font(.paperTitle).foregroundStyle(Paper.ink)
-                MeetingDetailsTab(meeting: meeting)
-            }
-            MoreLine(text: "Show less") { withAnimation(.easeOut(duration: 0.2)) { expanded = false } }
-        }
-        .padding(.top, 22)
+    static func notes(_ markdown: String, meetingID: String) -> FrontPageNotes {
+        let key = meetingID + "\u{1}" + markdown
+        if let hit = notesCache[key] { return hit }
+        if notesCache.count > 24 { notesCache.removeAll() }
+        let notes = FrontPageNotes.parse(markdown, meetingID: meetingID)
+        notesCache[key] = notes
+        return notes
     }
 
-    private func section(_ title: String, _ bullets: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.paperTitle).foregroundStyle(Paper.ink)
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(Array(bullets.enumerated()), id: \.offset) { _, b in
-                    EditableBullet(meetingID: meeting.id, raw: b, display: PageText.attributed(b, query: query)) // E-1
-                }
-            }
-        }
+    static func source(for task: String, in meeting: Meeting) -> Turn? {
+        let turns = meeting.turns
+        let key = "\(meeting.id)\u{1}\(turns.count)\u{1}\(turns.last?.end ?? 0)\u{1}\(task)"
+        if let hit = sourceCache[key] { return hit }
+        if sourceCache.count > 400 { sourceCache.removeAll() }
+        let turn = FrontPageMatch.sourceTurn(for: task, in: turns)
+        sourceCache[key] = turn
+        return turn
     }
 }

@@ -15,8 +15,8 @@ struct SinceLastTime: View {
     @State private var hovering = false
 
     var body: some View {
-        // English like the rest of the page's headings, whatever the notes' language.
-        let german = false
+        // In the notes' language, like the page's other headings (PageWords).
+        let german = meeting.info.language == "de"
         let previous = SeriesContext.previous(of: meeting, in: state.meetings)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {

@@ -48,6 +48,9 @@ Screens:
   meeting-daily       S-1: a daily stand-up with "Since last time"
   meeting-townhall    K-1: a town hall's notes: announcements, for you, Q&A
   meeting-reading     The product sync in one column, conversation hidden
+  meeting-busy        A long working session (6 decisions, 10 to-dos), the
+                      whole page at the default width
+  meeting-busy-wide   The same in a wide window: two columns
   upnext              The sidebar's next meeting: soon, armed, in progress, recording
   onboarding-welcome  D-2: the first-run window: welcome with the three features
   onboarding-models   Download Listening Tools, before the download

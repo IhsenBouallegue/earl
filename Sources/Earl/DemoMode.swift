@@ -51,6 +51,7 @@ enum DemoMode {
                           "meeting-daily", // S-1
                           "meeting-townhall", // K-1
                           "meeting-reading", // the page in one column, conversation hidden
+                          "meeting-busy", "meeting-busy-wide", // a long working session, the whole page
                           "upnext", // the sidebar's next meeting in each phase
                           "ask", "ask-all", // S-3
                           // D-2: the first-run window, one name per screen and state
@@ -379,6 +380,12 @@ private final class DemoRunner {
         case "meeting-daily": // S-1: a daily with "Since last time"
             state.selection = .meeting(ids.standup)
             try await window(name)
+        case "meeting-busy": // the shape of a long real meeting, the whole page at the default width
+            state.selection = .meeting(ids.busy)
+            try await window(name, height: 2000)
+        case "meeting-busy-wide": // the same in a wide window: two columns beside the conversation
+            state.selection = .meeting(ids.busy)
+            try await window(name, width: 1600, height: 1700)
         case "meeting-townhall": // K-1: notes shaped for a town hall
             state.selection = .meeting(ids.townHall)
             try await window(name)
@@ -518,8 +525,8 @@ private final class DemoRunner {
     // MARK: Capture
 
     /// The Meetings window at its default size, with its title bar and toolbar.
-    private func window(_ name: String) async throws {
-        let size = NSSize(width: 1180, height: 760) // U-3: the default window size
+    private func window(_ name: String, width: CGFloat = 1180, height: CGFloat = 760) async throws {
+        let size = NSSize(width: width, height: height) // U-3: the default window size is 1180 × 760
         let window = DemoWindow(contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)

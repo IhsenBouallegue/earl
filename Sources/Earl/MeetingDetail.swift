@@ -13,10 +13,10 @@ struct MeetingDetail: View {
     let query: String
 
     /// U-0: DemoMode opens the page in one of these states. `.transcript`
-    /// finds a phrase in the conversation, `.details` opens the full summary.
+    /// finds a phrase in the conversation, `.details` opens the details at the foot.
     enum Tab { case summary, transcript, details }
 
-    @State private var expanded = false
+    @State private var detailsOpen = false
     @State private var editingTitle = false
     @State private var finding = false
     @State private var findText = ""
@@ -56,22 +56,28 @@ struct MeetingDetail: View {
         let job = job
         let pageQuery = findText.isEmpty ? query : findText
         let transcribing = job?.step == .transcribing
+        // Nothing to show beside the notes: no words, and none coming. The page takes the room.
+        let hasConversation = !meeting.turns.isEmpty || transcribing
+        let showsPanel = showsConversation && hasConversation
         VStack(spacing: 0) {
             masthead
             GeometryReader { geo in
                 // 390 as designed; a little narrower in a small window, so the front page keeps its two columns.
-                let chat = showsConversation ? min(Self.conversationWidth, max(320, geo.size.width * 0.38)) : 0
+                let chat = showsPanel ? min(Self.conversationWidth, max(320, geo.size.width * 0.38)) : 0
+                let measure: CGFloat? = showsPanel ? nil : Self.singleColumnWidth
+                let text = min(geo.size.width - chat, measure ?? .infinity) - 2 * Paper.Space.pageX
                 HStack(spacing: 0) {
                     FrontPage(meeting: meeting, job: job, query: pageQuery,
-                              wide: geo.size.width - chat - 2 * Paper.Space.pageX >= 400,
+                              // Two columns when each gets a readable line (about 34 characters).
+                              wide: text >= 560,
                               // One column reads best at a book's measure, not the window's width.
-                              measure: showsConversation ? nil : Self.singleColumnWidth,
-                              expanded: $expanded, editingTitle: $editingTitle,
+                              measure: measure,
+                              detailsOpen: $detailsOpen, editingTitle: $editingTitle,
                               onPlay: job == nil && MeetingPlayer.canPlay(meeting)
                                   ? { reveal(); player.play(turn: $0, in: meeting) } : nil,
                               onClip: job == nil && MeetingPlayer.canPlay(meeting) // W-1
                                   ? { reveal(); player.playClip($0, seconds: $1, in: meeting) } : nil)
-                    if showsConversation {
+                    if showsPanel {
                         ConversationColumn(meeting: meeting,
                                            turns: transcribing ? (job?.liveTurns ?? []).sorted { $0.start < $1.start } : meeting.turns,
                                            live: transcribing, query: query, findText: $findText, finding: $finding,
@@ -105,7 +111,7 @@ struct MeetingDetail: View {
                 finding = true
                 findText = "empty state"
             case .details?:
-                expanded = true
+                detailsOpen = true
             default:
                 break
             }
@@ -135,15 +141,35 @@ struct MeetingDetail: View {
 
     private var masthead: some View {
         Masthead {
-            HStack(spacing: 6) { // S-2: the title (the series link), then the date line
-                if let title = mastheadTitle { SeriesMastheadLink(meeting: meeting, label: title) }
-                Text(mastheadText)
+            // S-2: the title (the series link), then the date line. Short of
+            // room, the date shortens first, then the title goes (the sidebar
+            // has it); the date line is never cut.
+            ViewThatFits(in: .horizontal) {
+                mastheadLine(title: mastheadTitle, date: mastheadText(.long))
+                mastheadLine(title: mastheadTitle, date: mastheadText(.short))
+                mastheadLine(title: mastheadTitle, date: mastheadText(.short), titleTruncates: true)
             }
         } trailing: {
             if job == nil && !meeting.summary.isEmpty { NotesKindMenu(meeting: meeting) } // K-1
-            conversationToggle
+            if hasConversation { conversationToggle }
             moreMenu
         }
+    }
+
+    private var hasConversation: Bool { !meeting.turns.isEmpty || job?.step == .transcribing }
+
+    /// The title whole, or (the last resort) cut to make room for the date.
+    @ViewBuilder
+    private func mastheadLine(title: String?, date: String, titleTruncates: Bool = false) -> some View {
+        let line = HStack(spacing: 6) {
+            if let title {
+                SeriesMastheadLink(meeting: meeting, label: title)
+                    .help(title)
+                    .layoutPriority(0)
+            }
+            Text(date).fixedSize().layoutPriority(1)
+        }
+        if titleTruncates { line } else { line.fixedSize() }
     }
 
     /// The meeting's name, said once: on top when the headline says something
@@ -160,12 +186,15 @@ struct MeetingDetail: View {
         return name.caseInsensitiveCompare(info.title) == .orderedSame ? nil : name
     }
 
-    private var mastheadText: String {
+    enum DateLength { case long, short }
+
+    private func mastheadText(_ length: DateLength) -> String {
         let info = meeting.info
-        var parts = [
-            info.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide)),
-            info.startedAt.formatted(date: .omitted, time: .shortened),
-        ]
+        let day: String = switch length {
+        case .long: info.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        case .short: info.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        }
+        var parts = [day, info.startedAt.formatted(date: .omitted, time: .shortened)]
         if info.duration > 0 { parts.append(meeting.durationText) }
         // The call app (R1-2) stays in Details; the date line keeps to when and how long.
         return parts.joined(separator: " · ")
@@ -233,32 +262,60 @@ struct MeetingDetail: View {
 
 // MARK: - Live processing
 
-/// Earl while a meeting is processed: a plain progress line, and Cancel.
+/// Earl while a meeting is processed: what he's doing, how far, the steps
+/// done and to come, and Cancel.
 struct ProcessingCard: View {
     @EnvironmentObject private var state: AppState
+    let meeting: Meeting
     let job: Job
 
     var body: some View {
         BriefingCard(lead: EarlVoice.oneMoment, text: line) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 if job.step == .transcribing {
                     PaperProgress(value: job.transcriptionProgress)
                 }
-                HStack(spacing: 10) {
-                    Text(detail)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if let started = job.startedAt {
-                        Text("·")
-                        Text(started, style: .timer).monospacedDigit()
+                // The steps and Cancel on one line when they fit; else the steps above.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 10) {
+                        StepTrail(steps: steps).help(detail)
+                        Spacer(minLength: 8)
+                        controls
                     }
-                    Spacer(minLength: 8)
-                    Button("Cancel") { state.cancel(job.id) }
-                        .buttonStyle(.paperSecondary)
+                    VStack(alignment: .leading, spacing: 10) {
+                        StepTrail(steps: steps).help(detail)
+                        HStack { Spacer(minLength: 0); controls }
+                    }
                 }
-                .font(.system(size: 13))
-                .foregroundStyle(Paper.inkMuted)
             }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 10) {
+            if let started = job.startedAt {
+                Text(started, style: .timer)
+                    .monospacedDigit()
+                    .font(.system(size: 13))
+                    .foregroundStyle(Paper.inkMuted)
+                    .help("Working on it for this long")
+            }
+            Button("Cancel") { state.cancel(job.id) }
+                .buttonStyle(.paperSecondary)
+        }
+        .fixedSize()
+    }
+
+    private var steps: [StepTrail.Step] {
+        let recorded = StepTrail.Step(title: meeting.info.duration > 0 ? "Recorded \(meeting.durationText)" : "Recorded",
+                                      phase: .done)
+        switch job.step {
+        case .queued:
+            return [recorded, .init(title: "Transcript", phase: .waiting), .init(title: "Notes", phase: .waiting)]
+        case .transcribing:
+            return [recorded, .init(title: "Transcript", phase: .active), .init(title: "Notes", phase: .waiting)]
+        case .summarizing:
+            return [recorded, .init(title: "Transcript", phase: .done), .init(title: "Notes", phase: .active)]
         }
     }
 
@@ -282,7 +339,68 @@ struct ProcessingCard: View {
             return job.model + (job.language.map { " · \(Prefs.languageName($0))" } ?? "")
         case .summarizing:
             let speed = job.tokensPerSecond > 0 ? " · \(Int(job.tokensPerSecond)) tok/s" : ""
-            return "LM Studio · \(job.model)\(speed)"
+            return "\(job.model)\(speed)"
+        }
+    }
+}
+
+/// Recorded → Transcript → Notes, each with its mark: done, under way,
+/// failed, or not reached. The same trail while Earl works and when he couldn't finish.
+struct StepTrail: View {
+    enum Phase { case done, active, failed, waiting }
+
+    struct Step: Identifiable {
+        let title: String
+        let phase: Phase
+        var id: String { title }
+    }
+
+    let steps: [Step]
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            ForEach(steps) { step in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    mark(step.phase)
+                    Text(step.title)
+                }
+                .foregroundStyle(color(step.phase))
+                .fixedSize()
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(label(step.phase))
+            }
+        }
+        .font(.system(size: 14))
+    }
+
+    @ViewBuilder
+    private func mark(_ phase: Phase) -> some View {
+        switch phase {
+        case .done: Image(systemName: "checkmark").fontWeight(.semibold)
+        case .failed: Image(systemName: "xmark").fontWeight(.semibold)
+        case .waiting: Image(systemName: "minus")
+        case .active:
+            Image(systemName: "circle.dotted")
+                .fontWeight(.semibold)
+                .symbolEffect(.rotate, options: .repeat(.continuous))
+        }
+    }
+
+    private func color(_ phase: Phase) -> Color {
+        switch phase {
+        case .done: Paper.ok
+        case .failed: Paper.error
+        case .active: Paper.ink
+        case .waiting: Paper.inkMuted
+        }
+    }
+
+    private func label(_ phase: Phase) -> String {
+        switch phase {
+        case .done: "done"
+        case .failed: "failed"
+        case .active: "under way"
+        case .waiting: "not yet"
         }
     }
 }

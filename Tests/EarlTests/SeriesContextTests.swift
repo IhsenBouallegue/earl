@@ -147,10 +147,10 @@ struct SeriesContextTests {
 
     @Test func frontPageParsesNewHeadings() {
         let en = FrontPageNotes.parse("## Round the table\n- Nina: bug\n\n## Since last time\n- Done: patch list\n", meetingID: "m")
-        #expect(en.summary == ["Nina: bug"])
+        #expect(en.rounds == ["Nina: bug"] && en.summary.isEmpty)
         #expect(en.since == ["Done: patch list"])
         let de = FrontPageNotes.parse("## Runde\n- Nina: Bug\n\n## Seit dem letzten Mal\n- Erledigt: Liste\n", meetingID: "m")
-        #expect(de.summary == ["Nina: Bug"])
+        #expect(de.rounds == ["Nina: Bug"] && de.summary.isEmpty)
         #expect(de.since == ["Erledigt: Liste"])
         #expect(FrontPageNotes.kind(of: "Since last time") == .since)
         #expect(!FrontPageNotes.parse("## Since last time\n- x", meetingID: "m").isEmpty)

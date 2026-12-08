@@ -16,6 +16,7 @@ struct DemoData {
         var failed = ""
         var standup = "" // S-1
         var townHall = "" // K-1
+        var busy = ""
     }
 
     static let me = Attendee(name: "Alex Morgan", email: "alex@example.com", isMe: true)
@@ -50,6 +51,7 @@ struct DemoData {
         try seriesMeetings() // S-2
         try askHistory(productSync: ids.productSync, customer: customer) // S-3
         ids.townHall = try townHall() // K-1
+        ids.busy = try busyMeeting()
         return ids
     }
 
@@ -183,7 +185,9 @@ struct DemoData {
             - [ ] Me: Book a usability session with two beta customers
             - [x] Priya: Share the funnel dashboard with the team
             - [ ] Sarah: Redesign the empty state so it doesn't look like an error
+            - [ ] Sarah: Send the new illustration to Tom for a copy check
             - [ ] Tom: Confirm translation timing for German and French
+            - [ ] Write up whether team admins need their own flow
 
             ## Open questions
             - Do team admins need a separate onboarding flow?
@@ -304,6 +308,69 @@ struct DemoData {
                          speakers: voices, summary: summary, attendees: invited,
                          callApp: ("Zoom", "us.zoom.xos"), summarySeconds: 96,
                          headline: "A strong quarter, and Lisbon opens in March", kind: .townHall)
+    }
+
+    /// The shape of a long working session: a long headline, six decisions,
+    /// ten to-dos across five people (one only known as "Speaker 2", one
+    /// nobody took), three open questions. Nothing on the page may be cut.
+    private func busyMeeting() throws -> String {
+        let attendees = [Self.me,
+                         Attendee(name: "Lena Fischer", email: "lena@example.org", isMe: false),
+                         Attendee(name: "Omar Haddad", email: "omar@example.org", isMe: false),
+                         Attendee(name: "Mia Torres", email: "mia@example.org", isMe: false),
+                         Attendee(name: "Kai Brandt", email: "kai@example.org", isMe: false)]
+        let voices = [
+            Speaker(id: "S1", track: "Them", name: "Lena Fischer", nameSource: .confirmed, embedding: [], seconds: 1900),
+            Speaker(id: "S2", track: "Them", embedding: [], seconds: 640),
+            Speaker(id: "S3", track: "Them", name: "Omar Haddad", nameSource: .voice, embedding: [], seconds: 1200),
+            Speaker(id: "S4", track: "Them", name: "Mia Torres", nameSource: .confirmed, embedding: [], seconds: 980),
+        ]
+        let turns = [
+            turn(10, 40, "Them", "S1", "Let's go through the warehouse rollout step by step, starting with the scanners."),
+            turn(41, 80, "Them", "S3", "The scanners arrived, but the firmware is two versions behind. I can update them this week."),
+            turn(81, 120, "Me", nil, "Then we keep the pilot in Hall B and move Hall C to January."),
+            turn(121, 170, "Them", "S4", "Training needs a date. I'd propose the second week of January, half days."),
+            turn(171, 200, "Them", "S2", "I can take the label printer question to the vendor."),
+            turn(5900, 6050, "Them", "S1", "Good. I'll send the summary to the steering group on Friday."),
+        ]
+        let summary = """
+            ## Summary
+            - The team walked through the warehouse app rollout, hall by hall, and what still blocks the pilot.
+            - The handheld scanners arrived, but their firmware is two versions behind the app's minimum.
+            - Hall B stays the pilot; Hall C moves to January because of the inventory count.
+            - Training for the night shift needs its own dates and a shorter format.
+            - The label printers in Hall B still print the old layout; the vendor has to look at it.
+            - Budget for the second batch of scanners is approved, delivery in six weeks.
+
+            ## Decisions
+            - Hall B stays the pilot; go-live on the first Monday after the firmware update.
+            - Hall C moves to January, after the year-end inventory count.
+            - Training runs in half days in the second week of January, night shift separately.
+            - The old paper lists stay in place for two weeks after go-live as a fallback.
+            - Order the second batch of scanners now, so they arrive before Hall C.
+            - Weekly check-ins move from Tuesday to Thursday until go-live.
+
+            ## Action items
+            - [ ] Me: Send the go-live plan for Hall B to the steering group
+            - [ ] Me: Book rooms for the January training
+            - [ ] Omar Haddad: Update the firmware on all handheld scanners this week
+            - [ ] Omar Haddad: Check whether the old scanners can be wiped and reused
+            - [ ] Mia Torres: Propose training dates for the night shift
+            - [ ] Mia Torres: Write a one-page quick guide for the scanners
+            - [ ] Speaker 2: Ask the vendor about the label printer layout
+            - [x] Lena Fischer: Get the budget for the second scanner batch approved
+            - [ ] Lena Fischer: Send the meeting summary to the steering group on Friday
+            - [ ] Find out who signs off the fallback paper lists
+
+            ## Open questions
+            - Who supports the night shift during the first week after go-live?
+            - Does the inventory count need the new app, or the old lists?
+            - Can Hall C start earlier if the count finishes before the holidays?
+            """
+        return try write(title: "Warehouse app rollout: weekly working session", start: daysAgo(2, 13, 0), minutes: 101,
+                         language: "en", turns: turns, speakers: voices, summary: summary, attendees: attendees,
+                         callApp: ("Teams", "com.microsoft.teams2"), summarySeconds: 140,
+                         headline: "Hall B goes live after the scanner update, and Hall C moves to January")
     }
 
     private func hiringCall() throws {
