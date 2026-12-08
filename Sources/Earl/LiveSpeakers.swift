@@ -93,8 +93,12 @@ final class LiveEngine: @unchecked Sendable {
     }
 
     /// L-1: from now on, turns carry what was said.
-    func setCaptioner(_ captioner: LiveCaptioner) {
-        queue.async { if !self.stopped { self.captioner = captioner } }
+    func setCaptioner(_ captioner: LiveCaptioner, then attached: @escaping @Sendable () -> Void = {}) {
+        queue.async {
+            guard !self.stopped else { return }
+            self.captioner = captioner
+            attached()
+        }
     }
 
     /// Stops and returns the faces found, for `live-speakers.json`.
@@ -120,8 +124,10 @@ final class LiveEngine: @unchecked Sendable {
         let s = systemTap.drain(), m = micTap.drain()
         dropped += s.dropped + m.dropped
         let system = systemResampler.convert(s.samples, rate: s.rate), mic = micResampler.convert(m.samples, rate: m.rate)
+        let sliceStart = tracker.time
         tracker.process(system: system, mic: mic)
-        captioner?.feed(system: system, mic: mic) // L-1: queues only; never waits for the model
+        // L-1: queues only, never waits for the model; words keep the call's clock.
+        captioner?.feed(system: system, mic: mic, at: sliceStart)
         // U-4: the call's voice holds the floor over the mic, which often hears it too.
         let talker: Int? = tracker.remoteTalking ? tracker.mouthVoice : tracker.meTalking ? -1 : nil
         history.update(talker: talker, at: tracker.time)
@@ -153,6 +159,8 @@ final class LiveStage: ObservableObject {
     @Published private(set) var turns: [LiveTurn] = []
     /// U-4: the newest turn is still going (its bubble shows typing dots).
     @Published private(set) var turnOpen = false
+    /// L-1: the live transcript is running (its models loaded).
+    @Published private(set) var captioning = false
     private(set) var engine: LiveEngine?
     private var loadTask: Task<Void, Never>?
     private var captionTask: Task<Void, Never>?
@@ -186,6 +194,7 @@ final class LiveStage: ObservableObject {
         announcement = nil
         turns = [] // U-4
         turnOpen = false
+        captioning = false
         return engine
     }
 
@@ -197,13 +206,17 @@ final class LiveStage: ObservableObject {
             Task { @MainActor in self?.apply(snap, from: engine) }
         }
         engine.start()
-        // L-1: one stream per track; until both load, turns show dots only.
+        // L-1: one stream per track over one copy of the model; until they
+        // load, turns show dots only.
         if let transcript {
-            captionTask = Task.detached(priority: .utility) {
+            captionTask = Task.detached(priority: .utility) { [weak self] in
                 do {
-                    let them = try await NemotronStream(model: transcript)
-                    let me = try await NemotronStream(model: transcript)
-                    if !Task.isCancelled { engine.setCaptioner(LiveCaptioner(them: them, me: me)) }
+                    let streams = try await NemotronStream.streams(2, model: transcript)
+                    try Task.checkCancellation()
+                    engine.setCaptioner(LiveCaptioner(them: streams[0], me: streams[1])) {
+                        Task { @MainActor in if self?.engine === engine { self?.captioning = true } }
+                    }
+                } catch is CancellationError {
                 } catch {
                     NSLog("Earl: recording without a live transcript: \(error)")
                 }
@@ -227,6 +240,7 @@ final class LiveStage: ObservableObject {
         loadTask = nil
         captionTask?.cancel()
         captionTask = nil
+        captioning = false
         guard let engine else { return [] }
         engine.onUpdate = nil
         let voices = engine.stop()

@@ -66,7 +66,32 @@ package final class NemotronStream: LiveRecognizing, @unchecked Sendable {
     /// How many of the stream's words were returned already.
     private var returned = 0
 
-    /// Loads an installed model; never downloads.
+    /// `count` streams over one loaded copy of the model (one per track):
+    /// the graphs are shared, each stream keeps only its own state. Stops
+    /// between loads when its task is cancelled (recording stopped meanwhile).
+    package static func streams(_ count: Int, model: Model) async throws -> [NemotronStream] {
+        guard model.isInstalled else { throw PipelineError.message("\(Model.displayName) isn't downloaded.") }
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = .cpuAndNeuralEngine
+        try Task.checkCancellation()
+        let shared = try await StreamingNemotronMultilingualAsrManager.preloadShared(from: model.variantDir, configuration: configuration)
+        var streams: [NemotronStream] = []
+        for _ in 0..<count {
+            try Task.checkCancellation()
+            let manager = StreamingNemotronMultilingualAsrManager(configuration: configuration)
+            try await manager.loadFromShared(shared)
+            await manager.setLanguage(model.language)
+            streams.append(NemotronStream(manager: manager, language: model.language))
+        }
+        return streams
+    }
+
+    private init(manager: StreamingNemotronMultilingualAsrManager, language: String) {
+        self.manager = manager
+        self.language = language
+    }
+
+    /// Loads an installed model on its own; never downloads.
     package init(model: Model) async throws {
         guard model.isInstalled else { throw PipelineError.message("\(Model.displayName) isn't downloaded.") }
         let configuration = MLModelConfiguration()

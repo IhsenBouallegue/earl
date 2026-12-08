@@ -75,7 +75,6 @@ struct RecordingView: View {
 struct LiveChatBand: View {
     @ObservedObject var stage: LiveStage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(Prefs.Key.liveTranscript, store: Prefs.defaults) private var liveTranscript = false // L-1
 
     /// About what fits in the band; older turns are dropped, not scrolled.
     private static let visible = 4
@@ -84,7 +83,7 @@ struct LiveChatBand: View {
         let turns = Array(stage.turns.suffix(Self.visible))
         ZStack {
             if turns.isEmpty {
-                Text(liveTranscript ? "What people say appears here." : "Turns appear here as people talk.")
+                Text(stage.captioning ? "What people say appears here." : "Turns appear here as people talk.") // L-1
                     .font(.system(size: 14))
                     .foregroundStyle(Paper.inkMuted)
             } else {

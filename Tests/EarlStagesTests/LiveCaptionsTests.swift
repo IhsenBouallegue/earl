@@ -44,9 +44,9 @@ struct LiveCaptionsTests {
     static let slice = [Float](repeating: 0, count: 1600) // 0.1 s
 
     /// One 0.1 s slice at a time, each handled before the next, like the 10 Hz tick with a fast model.
-    static func feed(_ c: LiveCaptioner, seconds: Double) async {
-        for _ in 0..<Int((seconds * 10).rounded()) {
-            c.feed(system: slice, mic: slice)
+    static func feed(_ c: LiveCaptioner, seconds: Double, from start: Double = 0) async {
+        for i in 0..<Int((seconds * 10).rounded()) {
+            c.feed(system: slice, mic: slice, at: start + Double(i) / 10)
             await c.idle()
         }
     }
@@ -111,11 +111,20 @@ struct LiveCaptionsTests {
 
     @Test func slowRecognizerDropsSlicesNotTheRecording() async {
         let c = LiveCaptioner(them: ScriptedRecognizer(delay: 1), me: nil)
-        c.feed(system: Self.slice, mic: Self.slice)
+        c.feed(system: Self.slice, mic: Self.slice, at: 0)
         try? await Task.sleep(for: .milliseconds(100)) // the recognizer is now busy for a second
         let began = Date()
-        for _ in 0..<50 { c.feed(system: Self.slice, mic: Self.slice) } // 5 s while it works
+        for i in 0..<50 { c.feed(system: Self.slice, mic: Self.slice, at: 0.1 + Double(i) / 10) } // 5 s while it works
         #expect(Date().timeIntervalSince(began) < 0.5)
         #expect(c.drops == 50 * 1600 - Int(LiveCaptioner.maxBehind * 16000))
+    }
+
+    /// The models load while the call already records: words keep the call's clock.
+    @Test func captionerAttachedLateKeepsTheCallsClock() async {
+        let c = LiveCaptioner(them: ScriptedRecognizer(Self.sentence(at: 1)), me: nil)
+        await Self.feed(c, seconds: 4, from: 30)
+        let words = c.words
+        let filled = LiveCaptioner.caption([LiveTurn(id: 0, voice: 0, start: 30.8, end: 33.4)], them: words.them, me: words.me)
+        #expect(filled[0].text == "Anna moves the review to Friday.")
     }
 }

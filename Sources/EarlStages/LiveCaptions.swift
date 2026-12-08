@@ -41,6 +41,9 @@ package final class LiveCaptioner: @unchecked Sendable {
         let recognizer: (any LiveRecognizing)?
         var queued: [Float] = []
         var busy = false
+        /// Call time of this track's first sample: the models load while
+        /// the call already records.
+        var origin: Double?
         /// Samples handed to the recognizer, and dropped before it saw them.
         var fed = 0
         var dropped = 0
@@ -72,10 +75,11 @@ package final class LiveCaptioner: @unchecked Sendable {
     /// The first error a recognizer threw; that track stops captioning.
     package var failure: String? { lock.withLock { _failure } }
 
-    /// Queues 16 kHz samples for each track; returns at once.
-    package func feed(system: [Float], mic: [Float]) {
-        enqueue(system, on: them)
-        enqueue(mic, on: me)
+    /// Queues 16 kHz samples for each track; returns at once. `time` is the
+    /// call time of the slices' first sample (the live tracker's clock).
+    package func feed(system: [Float], mic: [Float], at time: Double) {
+        enqueue(system, on: them, at: time)
+        enqueue(mic, on: me, at: time)
     }
 
     /// Waits until both tracks have caught up with what was fed (tests, the end of a recording).
@@ -83,10 +87,11 @@ package final class LiveCaptioner: @unchecked Sendable {
         while lock.withLock({ them.busy || me.busy }) { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
-    private func enqueue(_ samples: [Float], on track: Track) {
+    private func enqueue(_ samples: [Float], on track: Track, at time: Double) {
         guard track.recognizer != nil, !samples.isEmpty else { return }
         let start: Bool = lock.withLock {
             guard !track.failed else { return false }
+            if track.origin == nil { track.origin = time }
             track.queued += samples
             let over = track.queued.count - Int(Self.maxBehind * 16000)
             if over > 0 {
@@ -104,15 +109,17 @@ package final class LiveCaptioner: @unchecked Sendable {
     private func drain(_ track: Track) async {
         guard let recognizer = track.recognizer else { return }
         while true {
-            let chunk: [Float]? = lock.withLock {
+            // Where the recognizer's clock sits on the call's: the first
+            // sample's call time plus what was dropped before this chunk.
+            let taken: (chunk: [Float], shift: Double)? = lock.withLock {
                 guard !track.queued.isEmpty else {
                     track.busy = false
                     return nil
                 }
                 defer { track.queued = [] }
-                return track.queued
+                return (track.queued, (track.origin ?? 0) + Double(track.dropped) / 16000)
             }
-            guard let chunk else { return }
+            guard let (chunk, shift) = taken else { return }
             let words: [TimedWord]
             do {
                 words = try await recognizer.feed(chunk)
@@ -127,11 +134,9 @@ package final class LiveCaptioner: @unchecked Sendable {
             }
             let reset: Bool = lock.withLock {
                 track.fed += chunk.count
-                // The recognizer counts only what it was fed; dropped audio still passed.
-                let shift = Double(track.dropped) / 16000
                 track.words.add(words.map { TimedWord(text: $0.text, start: $0.start + shift, end: $0.end + shift) })
                 if let last = words.last { track.lastWordEnd = last.end + shift; track.saidSinceReset = true }
-                let now = Double(track.fed + track.dropped) / 16000
+                let now = (track.origin ?? 0) + Double(track.fed + track.dropped) / 16000
                 guard track.saidSinceReset, now - track.lastWordEnd > Self.resetAfter else { return false }
                 track.saidSinceReset = false
                 _resets += 1
@@ -141,7 +146,6 @@ package final class LiveCaptioner: @unchecked Sendable {
                 let held = await recognizer.pending()
                 await recognizer.reset()
                 lock.withLock {
-                    let shift = Double(track.dropped) / 16000
                     track.words.add(held.map { TimedWord(text: $0.text, start: $0.start + shift, end: $0.end + shift) })
                 }
             }

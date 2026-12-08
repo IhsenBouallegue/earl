@@ -35,18 +35,21 @@ struct LiveTranscriptSettings: View {
     @AppStorage(Prefs.Key.liveTranscript, store: Prefs.defaults) private var on = false
     @ObservedObject private var downloads = ModelDownloads.shared
     private let model = NemotronStream.Model(modelsDir: Prefs.modelsDir)
+    private var installed: Bool { downloads.installed[model.id] != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle("Live transcript", isOn: $on)
-                .disabled(downloads.installed[model.id] == nil)
+            // Without its model the switch shows off (and can't be turned on),
+            // even if it was on before the model was deleted.
+            Toggle("Live transcript", isOn: Binding(get: { on && installed }, set: { on = $0 }))
+                .disabled(!installed)
             Text("Shows what's said during the call, on the Neural Engine. Not saved; the transcript is written after the call.")
                 .font(.settingsNote).foregroundStyle(Paper.inkMuted)
             ModelRow(slot: downloads.slot(model), title: NemotronStream.Model.displayName,
                      detail: "Speech to text while recording; finds the language on its own", size: NemotronStream.Model.approxSize,
                      trashHelp: "Move the live transcript model to the Trash") {
                 // Downloading it is asking for it: switch it on.
-                downloads.download(model) { error in if error == nil { on = true } }
+                downloads.download(model) { error in if error == nil, model.isInstalled { on = true } }
             }
         }
     }

@@ -101,11 +101,12 @@ extension Steps {
                 var runs: [String: LiveRun] = [:]
                 var audioSeconds = 0.0
                 let (_, wall, cpu, peak) = try await Usage.measure {
-                    for (track, url) in [("Them", m.system), ("Me", m.mic)] {
+                    // As in the app: both tracks' streams over one loaded copy of the model.
+                    let streams = try await NemotronStream.streams(2, model: model)
+                    for (i, (track, url)) in [("Them", m.system), ("Me", m.mic)].enumerated() {
                         let samples = try SynthDSP.readAudio(url)
                         audioSeconds = max(audioSeconds, Double(samples.count) / 16000)
-                        let stream = try await NemotronStream(model: model)
-                        runs[track] = try await liveRun(samples, stream, resetAfter: resetAfter)
+                        runs[track] = try await liveRun(samples, streams[i], resetAfter: resetAfter)
                     }
                 }
                 let lags = runs.values.flatMap(\.lags)
