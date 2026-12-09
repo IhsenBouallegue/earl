@@ -12,15 +12,8 @@ struct SidebarSeriesSection: View {
     @State private var showAll = false
     static let shown = 4
 
-    /// Series with two or more meetings, the most recently met first.
-    static func series(_ meetings: [Meeting]) -> [(key: String, name: String, count: Int)] {
-        MeetingSeries.groups(meetings)
-            .sorted { ($0.value.first?.info.startedAt ?? .distantPast) > ($1.value.first?.info.startedAt ?? .distantPast) }
-            .map { (key: $0.key, name: MeetingSeries.displayName($0.value), count: $0.value.count) }
-    }
-
     var body: some View {
-        let all = Self.series(state.meetings)
+        let all = state.series.shelf
         if !all.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SidebarSectionTitle(title: "Series")

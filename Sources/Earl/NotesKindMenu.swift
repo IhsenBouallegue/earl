@@ -26,7 +26,7 @@ struct NotesKindMenu: View {
 
     /// "Earl will write the next Daily this way.", or nil outside a series.
     private var seriesLine: String? {
-        let members = MeetingSeries.members(of: meeting, in: state.meetings)
+        let members = state.series.members(of: meeting)
         guard members.count > 1 else { return nil }
         return "Earl will write the next \(MeetingSeries.displayName(members)) this way."
     }

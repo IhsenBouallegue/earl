@@ -290,7 +290,7 @@ extension AppState {
 
     /// Recorded meetings of a series, newest first.
     func seriesMembers(_ key: String) -> [Meeting] {
-        meetings.filter { MeetingSeries.key(for: $0) == key }.sorted { $0.info.startedAt > $1.info.startedAt }
+        series.members(key)
     }
 
     /// The brief for a series: about its next event when one is coming.

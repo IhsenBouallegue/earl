@@ -50,9 +50,15 @@ struct Job: Identifiable {
 
 @MainActor
 final class AppState: ObservableObject {
-    @Published private(set) var meetings: [Meeting] = [] { didSet { meetingsVersion &+= 1 } }
+    @Published private(set) var meetings: [Meeting] = [] {
+        didSet { meetingsVersion &+= 1; series = SeriesIndex(meetings) }
+    }
     /// Rises with every change to `meetings`, so views can keep what they derive from them.
     private(set) var meetingsVersion = 0
+    /// Which series each meeting belongs to, worked out once per change to
+    /// `meetings` rather than on every click (the sidebar and each page ask).
+    private(set) var series = SeriesIndex([])
+    private var openTodoCount: (items: [ActionItem], userName: String?, count: Int)?
     @Published var selection: SidebarItem?
     /// R3-2: every checkbox line across meetings, derived on reload().
     @Published private(set) var actionItems: [ActionItem] = []
@@ -153,6 +159,14 @@ final class AppState: ObservableObject {
 
     func meeting(_ id: String) -> Meeting? {
         meetings.first { $0.id == id }
+    }
+
+    /// Your open to-dos, for the sidebar's count; counted again only when they change.
+    func myOpenTodoCount(userName: String?) -> Int {
+        if let c = openTodoCount, c.userName == userName, c.items == actionItems { return c.count }
+        let count = actionItems.filter { !$0.done && ActionItems.isMine(owner: $0.owner, userName: userName) }.count
+        openTodoCount = (actionItems, userName, count)
+        return count
     }
 
     func job(_ id: String) -> Job? {
@@ -700,5 +714,32 @@ extension AppState {
     /// U-0: shows processing jobs without running them.
     func demoJobs(_ jobs: [Job]) {
         self.jobs = jobs
+    }
+}
+
+/// The meetings grouped by series (`MeetingSeries.key`), newest first in each.
+struct SeriesIndex {
+    private var keys: [String: String] = [:]
+    private var members: [String: [Meeting]] = [:]
+    /// Series with two or more meetings, the most recently met first: the sidebar's shelf.
+    private(set) var shelf: [(key: String, name: String, count: Int)] = []
+
+    init(_ meetings: [Meeting]) {
+        for m in meetings { if let k = MeetingSeries.key(for: m) { keys[m.id] = k; members[k, default: []].append(m) } }
+        for k in members.keys { members[k]?.sort { $0.info.startedAt > $1.info.startedAt } }
+        shelf = members.filter { $0.value.count >= 2 }
+            .sorted { ($0.value.first?.info.startedAt ?? .distantPast) > ($1.value.first?.info.startedAt ?? .distantPast) }
+            .map { (key: $0.key, name: MeetingSeries.displayName($0.value), count: $0.value.count) }
+    }
+
+    func key(for meeting: Meeting) -> String? { keys[meeting.id] ?? MeetingSeries.key(for: meeting) }
+
+    /// Recorded meetings of a series, newest first.
+    func members(_ key: String) -> [Meeting] { members[key] ?? [] }
+
+    /// The meeting's series, itself included; just the meeting when it has none.
+    func members(of meeting: Meeting) -> [Meeting] {
+        guard let k = key(for: meeting) else { return [meeting] }
+        return members(k)
     }
 }

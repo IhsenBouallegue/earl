@@ -155,18 +155,30 @@ private struct Sidebar: View {
 
     private var sections: [(label: String, meetings: [Meeting])] {
         let calendar = Calendar.current
+        let key = SectionsMemo.Key(meetingsVersion: state.meetingsVersion, query: query, today: calendar.startOfDay(for: .now))
+        if let kept = sectionsMemo.kept, kept.key == key { return kept.sections }
         let groups = Dictionary(grouping: filtered) { calendar.startOfDay(for: $0.info.startedAt) }
-        return groups.keys.sorted(by: >).map { day in (SidebarDay.label(for: day), groups[day] ?? []) }
+        let sections = groups.keys.sorted(by: >).map { day in (label: SidebarDay.label(for: day), meetings: groups[day] ?? []) }
+        sectionsMemo.kept = (key, sections)
+        return sections
     }
+
+    /// The meetings by day, kept until the meetings, the search or the day
+    /// change: clicking a row only moves the card.
+    private final class SectionsMemo {
+        struct Key: Equatable { var meetingsVersion: Int; var query: String; var today: Date }
+        var kept: (key: Key, sections: [(label: String, meetings: [Meeting])])?
+    }
+    @State private var sectionsMemo = SectionsMemo()
 
     /// What the arrow keys walk through, top to bottom.
     private var order: [SidebarItem] {
-        [.todos] + (query.isEmpty ? SidebarSeriesSection.series(state.meetings).prefix(SidebarSeriesSection.shown).map { .series($0.key) } : [])
+        [.todos] + (query.isEmpty ? state.series.shelf.prefix(SidebarSeriesSection.shown).map { .series($0.key) } : [])
             + sections.flatMap { $0.meetings.map { SidebarItem.meeting($0.id) } }
     }
 
     private var myOpenTodos: Int {
-        state.actionItems.filter { !$0.done && ActionItems.isMine(owner: $0.owner, userName: Prefs.userName) }.count
+        state.myOpenTodoCount(userName: Prefs.userName)
     }
 
     var body: some View {
