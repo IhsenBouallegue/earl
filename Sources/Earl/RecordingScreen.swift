@@ -47,6 +47,7 @@ struct RecordingView: View {
                     .truncationMode(.tail)
                     .help([meeting.info.callLabel, meeting.info.attendeeLine].compactMap { $0 }.joined(separator: " · ")) // R1-2, R2-1
                 Spacer(minLength: Paper.Space.md)
+                InvitedButton(meeting: meeting)
                 Button("Stop") { state.stopRecording() }
                     .buttonStyle(.paperStop)
                     .fixedSize()
@@ -141,17 +142,24 @@ struct LiveChatBand: View {
         .accessibilityLabel(stage.captions ? "What's been said" : "Turns so far")
     }
 
+    /// L-2: one column of group-chat lines, text left-aligned, the column at
+    /// most `column` wide in the middle of the band. New lines only fade in, so
+    /// nothing slides while people talk.
+    static let column: CGFloat = 860
+
     private func rows(_ turns: [LiveTurn]) -> some View {
-        VStack(spacing: 13) {
+        VStack(alignment: .leading, spacing: 16) {
             ForEach(turns) { turn in
                 LiveTurnRow(turn: turn, name: name(for: turn),
-                            talking: stage.turnOpen && turn.id == stage.turns.last?.id)
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                            talking: stage.turnOpen && turn.id == stage.turns.last?.id,
+                            full: stage.captions)
+                    .transition(.opacity)
             }
         }
-        .frame(maxWidth: stage.captions ? 700 : 640)
+        .frame(maxWidth: Self.column, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, Paper.Space.pageX)
-        .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.2), value: turns.map(\.id))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: turns.map(\.id))
     }
 
     /// The oldest bubble fades out at the top instead of being cut.
@@ -166,110 +174,114 @@ struct LiveChatBand: View {
     }
 }
 
-/// One turn: the face, a bubble in the voice's colour holding what was said
-/// (L-1) or a dot per few seconds, typing dots while the turn goes on, and
-/// the length on hover.
+/// L-2: one turn as a group-chat line: the face at the top left, the name in
+/// the voice's colour with the time it started, then what was said in plain
+/// ink. No bubble to grow and shrink; while the turn goes on, three dots sit in
+/// a fixed slot beside the name.
 struct LiveTurnRow: View {
     var turn: LiveTurn
     var name: String
     var talking: Bool
+    /// With captions every word stays; without, a short tail.
+    var full = true
 
     enum Content: Equatable {
         case dots(Int)
         case text(String)
     }
 
-    /// The tail of a turn that fits three lines of the band.
+    /// Without captions, the tail of a turn that fits three lines of the band.
     static let maxCharacters = 210
 
-    /// The live text's last `maxCharacters`, cut at a word with "…" in front;
-    /// dots when there is no text (live transcript off or still loading).
-    static func content(for turn: LiveTurn) -> Content {
+    /// The live text (its last `maxCharacters` unless `full`, cut at a word
+    /// with "…" in front); dots when there is no text.
+    static func content(for turn: LiveTurn, full: Bool = false) -> Content {
         let text = turn.text.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return .dots(LiveTurn.dots(for: turn.seconds)) }
-        guard text.count > maxCharacters else { return .text(text) }
+        guard !full, text.count > maxCharacters else { return .text(text) }
         var tail = text.suffix(maxCharacters)
         if let space = tail.firstIndex(of: " ") { tail = tail[tail.index(after: space)...] }
         return .text("…" + tail)
     }
 
-    @State private var hovering = false
-
     private var voice: VoiceColors { turn.isMe ? VoicePalette.you : VoicePalette.voice(turn.voice) }
     private var look: AvatarLook { turn.isMe ? .me : .voice(turn.voice) }
 
     var body: some View {
-        // Laid out like `ChatBubble`: the name above in the voice's text shade
-        // (none on yours), the face at the bubble's foot.
-        HStack(alignment: .bottom, spacing: 9) {
-            if turn.isMe {
-                Spacer(minLength: 40)
-                HStack(spacing: 10) { caption; bubble }
-                face
-            } else {
-                face
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.paperLabel).foregroundStyle(voice.text).lineLimit(1).padding(.leading, 4)
-                    HStack(spacing: 10) { bubble; caption }
+        HStack(alignment: .top, spacing: 12) {
+            SpeakerAvatar(look: look, pose: talking ? AvatarPose(mouth: 0.7) : .rest, size: 30, style: .badge)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(name)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(turn.isMe ? Paper.youText : voice.text)
+                        .lineLimit(1)
+                    Text(LivePill.clock(turn.start))
+                        .font(.system(size: 12.5).monospacedDigit())
+                        .foregroundStyle(Paper.inkMuted)
+                    TypingDots(color: Paper.inkMuted)
+                        .opacity(talking ? 1 : 0)
+                        .frame(width: 26, alignment: .leading)
                 }
-                Spacer(minLength: 40)
+                switch Self.content(for: turn, full: full) {
+                case .text(let text):
+                    Text(text)
+                        .font(.system(size: 16))
+                        .foregroundStyle(Paper.ink)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                case .dots(let count):
+                    HStack(spacing: 7) {
+                        ForEach(0..<count, id: \.self) { _ in
+                            Circle().fill(voice.face).frame(width: 6, height: 6)
+                        }
+                    }
+                    .frame(height: 20)
+                    .animation(.easeOut(duration: 0.2), value: count)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(turn.text.isEmpty
             ? (talking ? StageFormat.talking(LiveFace(voice: turn.voice, label: name, seconds: turn.seconds, isActive: true))
                        : "\(name), \(StageFormat.talk(turn.seconds))")
             : "\(name): \(turn.text)")
     }
+}
 
-    private var face: some View {
-        SpeakerAvatar(look: look, pose: talking ? AvatarPose(mouth: 0.7) : .rest, size: 28, style: .badge)
-    }
+/// L-2: who the invite lists, one click away instead of chips under the
+/// faces: the calendar says who was invited, not which voice is whose.
+struct InvitedButton: View {
+    let meeting: Meeting
+    @State private var open = false
 
-    private var bubble: some View {
-        let shape = RoundedRectangle(cornerRadius: Paper.Radius.bubble, style: .continuous)
-        let ink = turn.isMe ? Paper.onColor : voice.text
-        return Group {
-            switch Self.content(for: turn) {
-            case .text(let text): // L-1
-                HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(text)
-                        .font(.system(size: 15))
-                        .foregroundStyle(ink)
-                        .lineLimit(3)
-                        .truncationMode(.head)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if talking { TypingDots(color: ink) }
+    var body: some View {
+        let names = (meeting.info.attendees ?? []).filter { !$0.isMe }.map(\.name)
+        if !names.isEmpty {
+            Button { open.toggle() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "person.2").font(.system(size: 12, weight: .semibold))
+                    Text("\(names.count) invited")
                 }
-            case .dots(let count):
-                if talking {
-                    TypingDots(color: ink)
-                } else {
-                    HStack(spacing: 7) {
-                        ForEach(0..<count, id: \.self) { _ in
-                            Circle().fill(ink).frame(width: 5, height: 5)
-                        }
+                .font(.paperLabel)
+                .foregroundStyle(Paper.inkMuted)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Who the invite lists")
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(names.enumerated()), id: \.offset) { _, name in
+                        Text(name).font(.system(size: 14)).foregroundStyle(Paper.ink)
                     }
                 }
+                .padding(16)
+                .frame(minWidth: 200, alignment: .leading)
             }
         }
-        .frame(minHeight: 20)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(turn.isMe ? Paper.you : voice.bubble, in: shape)
-        .animation(.spring(duration: 0.4, bounce: 0.3), value: LiveTurn.dots(for: turn.seconds))
-    }
-
-    /// "talking" for the current turn (the name is above); the length only on hover.
-    private var caption: some View {
-        Text(talking ? (turn.isMe ? "You're talking" : "talking") : StageFormat.talk(turn.seconds))
-            .font(.system(size: 13).monospacedDigit())
-            .foregroundStyle(Paper.inkMuted)
-            .opacity(talking || hovering ? 1 : 0)
-            .animation(.easeOut(duration: 0.15), value: hovering)
     }
 }
 

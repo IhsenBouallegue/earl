@@ -158,7 +158,6 @@ struct SpeakerStage: View {
                 .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.35), value: stage.faces.map(\.id))
             }
             .frame(maxWidth: .infinity)
-            if !compact { invited }
         }
         // Out of the faces' way without taking room, so the stage stays centred:
         // above them on the full stage, at the strip's end when compact.
@@ -170,9 +169,13 @@ struct SpeakerStage: View {
     private func cell(_ frame: FaceFrame) -> some View {
         let active = frame.face.isActive
         return VStack(spacing: compact ? 5 : 7) {
-            SpeakerAvatar(look: frame.look, pose: frame.pose, size: active ? talkerSize : faceSize, isActive: active)
+            // L-2: the talker grows in place (a scale, not a new size), so no
+            // face, name or line below moves when someone starts talking.
+            SpeakerAvatar(look: frame.look, pose: frame.pose, size: faceSize, isActive: active)
+                .scaleEffect(active ? talkerSize / faceSize : 1, anchor: .bottom)
                 .rotationEffect(.radians(frame.sway), anchor: .bottom)
                 .offset(y: frame.bob)
+                .frame(width: talkerSize, height: talkerSize, alignment: .bottom)
                 .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.35), value: active)
             VStack(spacing: compact ? 1 : 3) {
                 if frame.face.label.hasPrefix("Speaker ") {
@@ -182,14 +185,16 @@ struct SpeakerStage: View {
                         .font(.system(size: compact ? 14 : 15, weight: .bold))
                         .foregroundStyle(Paper.ink)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                 }
                 Text(StageFormat.talk(frame.face.seconds))
                     .font(.system(size: 13).monospacedDigit())
                     .foregroundStyle(Paper.inkMuted)
                     .contentTransition(.numericText())
+                    .lineLimit(1)
             }
         }
-        .frame(minWidth: talkerSize + 12)
+        .frame(width: talkerSize + 28)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(frame.face.label), \(StageFormat.talk(frame.face.seconds))\(active ? ", talking" : "")")
     }
@@ -206,32 +211,6 @@ struct SpeakerStage: View {
         }
         .frame(height: 18)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: stage.announcement)
-    }
-
-    /// Calendar attendees, as quiet chips: the calendar says who was invited,
-    /// not which voice is whose, so they stay apart from the faces.
-    @ViewBuilder
-    private var invited: some View {
-        let names = (meeting.info.attendees ?? []).filter { !$0.isMe }.map { AttendeeName.firstName($0.name) }
-        if !names.isEmpty {
-            HStack(spacing: 8) {
-                Text("Invited").foregroundStyle(Paper.inkMuted)
-                ForEach(Array(names.prefix(6).enumerated()), id: \.offset) { _, name in
-                    Text(name)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Paper.ink)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 3)
-                        .background(Paper.card, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Paper.hairline))
-                }
-                if names.count > 6 {
-                    Text("+\(names.count - 6)").foregroundStyle(Paper.inkMuted)
-                }
-            }
-            .font(.system(size: 14))
-            .lineLimit(1)
-        }
     }
 }
 

@@ -82,13 +82,13 @@ struct BriefTests {
     @Test func leadVariants() {
         let tuesday = now.addingTimeInterval(-2 * 86_400)
         #expect(EarlVoice.brief(yours: 2, others: ["Dominik"], last: tuesday, now: now, calendar: cal)
-                == "Two of yours are still open from Tuesday, and Dominik owes one.")
+                == "2 of yours are still open from Tuesday, and Dominik owes 1.")
         #expect(EarlVoice.brief(yours: 1, others: ["Dominik", "Sarah Klein"], last: tuesday, now: now, calendar: cal)
-                == "One of yours is still open from Tuesday. Dominik and Sarah owe one each.")
+                == "1 of yours is still open from Tuesday. Dominik and Sarah owe 1 each.")
         let clean = EarlVoice.brief(yours: 0, others: [], last: now.addingTimeInterval(-86_400), now: now, calendar: cal)
         #expect(clean.hasSuffix("from yesterday. You go in clean."))
         #expect(EarlVoice.brief(yours: 0, others: ["Dominik", "Dominik"], last: tuesday, now: now, calendar: cal)
-                == "Nothing of yours is open from Tuesday. Dominik owes two.")
+                == "Nothing of yours is open from Tuesday. Dominik owes 2.")
         #expect(EarlVoice.brief(yours: 0, others: [], last: nil, now: now, calendar: cal) == "First of these. I'll take notes.")
         #expect(EarlVoice.brief(yours: 12, others: [], last: tuesday, now: now, calendar: cal).hasPrefix("12 of yours"))
     }

@@ -48,6 +48,13 @@ struct Brief {
     var people: [BriefPerson]
     /// Every member, newest first.
     var history: [Meeting]
+    /// S-4: what kind of meeting the series is; the page leads with what that kind needs.
+    var kind: MeetingKind = .general
+    /// S-4: how many of the recent meetings raised a question or a to-do (by its id), when more than one.
+    var times: [String: Int] = [:]
+    /// S-4: a stand-up's last round ("Name: update"), a town hall's or a talk's points.
+    var rounds: [String] = []
+    var points: [String] = []
 
     static let todoLimit = 8
     static let questionLimit = 5
@@ -79,8 +86,37 @@ struct Brief {
         let lead = EarlVoice.brief(yours: yours.count, others: others.map { $0.owner ?? "Someone" },
                                    last: last?.info.startedAt ?? history.first?.info.startedAt,
                                    now: now, calendar: calendar)
-        return Brief(title: title.isEmpty ? (event?.title ?? "") : title, event: event, lastMeeting: last,
-                     lead: lead, yours: yours, others: others, questions: questions, people: people, history: history)
+        var brief = Brief(title: title.isEmpty ? (event?.title ?? "") : title, event: event, lastMeeting: last,
+                          lead: lead, yours: yours, others: others, questions: questions, people: people, history: history)
+        if let last {
+            brief.kind = last.info.notesKind.flatMap(MeetingKind.init(rawValue:)) ?? MeetingKind.of(last, in: members)
+            let notes = FrontPageNotes.parse(last.summary, meetingID: last.id)
+            brief.rounds = notes.rounds
+            brief.points = notes.points
+        }
+        brief.times = repeats(questions: questions, todos: yours + others, in: withNotes)
+        return brief
+    }
+
+    /// S-4: how often each question or to-do came up across the last few
+    /// meetings with notes (only counts of 2 or more). Plain word overlap:
+    /// a nudge that something keeps coming back, never a verdict.
+    static let repeatMeetings = 6
+    static func repeats(questions: [BriefQuestion], todos: [ActionItem], in withNotes: [Meeting]) -> [String: Int] {
+        let recent = withNotes.prefix(repeatMeetings).map { m in
+            (open: FrontPageNotes.parse(m.summary, meetingID: m.id).open,
+             todos: ActionItems.parse(m.summary, meetingID: m.id).map(\.text))
+        }
+        var out: [String: Int] = [:]
+        for q in questions {
+            let n = recent.filter { $0.open.contains { ActionItems.similarity($0, q.text) >= 0.6 } }.count
+            if n >= 2 { out[q.id] = n }
+        }
+        for item in todos {
+            let n = recent.filter { $0.todos.contains { ActionItems.similarity($0, item.text) >= ActionItems.sameTaskThreshold } }.count
+            if n >= 2 { out[item.id] = n }
+        }
+        return out
     }
 
     /// Unticked to-dos of the newest meetings with notes, newest first. A task
@@ -180,10 +216,10 @@ extension EarlVoice {
         case (0, let owed?):
             return "Nothing of yours is open \(from). \(owed.capitalizedFirst)."
         case (let n, nil):
-            let count = n == 1 ? "One of yours is" : "\(word(n).capitalizedFirst) of yours are"
+            let count = n == 1 ? "1 of yours is" : "\(n) of yours are"
             return pick == 0 ? "\(count) still open \(from)." : "\(count) still waiting \(from)."
         case (let n, let owed?):
-            let count = n == 1 ? "One of yours is" : "\(word(n).capitalizedFirst) of yours are"
+            let count = n == 1 ? "1 of yours is" : "\(n) of yours are"
             // "…, and Dominik owes one." reads well; two names after "and" don't.
             return owed.contains(" and ") || owed.contains(" others ")
                 ? "\(count) still open \(from). \(owed.capitalizedFirst)."
@@ -191,7 +227,7 @@ extension EarlVoice {
         }
     }
 
-    /// "Priya owes one", "Priya and Tom owe one each", "Priya and Tom owe
+    /// "Priya owes one", "Priya and Tom owe 1 each", "Priya and Tom owe
     /// three between them", "three others owe five".
     private static func owedClause(_ owners: [String]) -> String? {
         guard !owners.isEmpty else { return nil }
@@ -203,17 +239,14 @@ extension EarlVoice {
         let n = word(owners.count)
         switch names.count {
         case 1: return "\(names[0]) owes \(n)"
-        case 2 where owners.count == 2: return "\(names[0]) and \(names[1]) owe one each"
+        case 2 where owners.count == 2: return "\(names[0]) and \(names[1]) owe 1 each"
         case 2: return "\(names[0]) and \(names[1]) owe \(n) between them"
-        default: return "\(word(names.count)) others owe \(n)"
+        default: return "\(names.count) others owe \(n)"
         }
     }
 
-    /// Numbers as words up to ten.
-    static func word(_ n: Int) -> String {
-        let words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
-        return words.indices.contains(n) ? words[n] : "\(n)"
-    }
+    /// Numbers as digits: read at a glance (Dec 2026, the user's rule).
+    static func word(_ n: Int) -> String { "\(n)" }
 
     /// "earlier today", "yesterday", "Tuesday" (this past week), "Sep 28".
     static func dayPhrase(_ date: Date, now: Date, calendar: Calendar = .current) -> String {

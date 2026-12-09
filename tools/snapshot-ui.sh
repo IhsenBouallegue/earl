@@ -21,7 +21,10 @@ Screens:
   meeting-processing  A meeting being transcribed, with live turns
   meeting-failed      A meeting that failed to process
   recording           The recording screen with the live speaker stage
-  todos               The To-dos page (yours, everyone else, done)
+  todos               The To-dos page: this week, later, no date; owed to you
+  todos-wide          The same in a wide window: three columns
+  series-standup      S-4: a stand-up series, led by the last round
+  series-townhall     S-4: a town hall series: what was said, no one's to-dos
   engine              Settings: the capability tiles and Earl's plan
   engine-narrow       Settings in a narrow space: the plan above the cards
   engine-tall         Settings, the whole board at the main window's width

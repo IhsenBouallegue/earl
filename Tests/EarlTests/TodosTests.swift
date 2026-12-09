@@ -269,3 +269,38 @@ struct TodosRenderTests {
         print("[todos] wrote PNGs to \(dir.path)")
     }
 }
+
+// T-2: the To-dos page by when.
+@MainActor
+struct TodoBoardTests {
+    @Test func bucketsByTheWordsAndMergesRepeats() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 12))! // a Wednesday
+        func meeting(_ id: String, daysAgo: Double, _ summary: String) -> Meeting {
+            let info = MeetingInfo(title: "Sync \(id)", titleIsDefault: false,
+                                   startedAt: now.addingTimeInterval(-daysAgo * 86_400), duration: 1800, status: .done, error: nil)
+            return Meeting(id: id, folder: URL(fileURLWithPath: "/tmp/\(id)"), info: info, turns: [], summary: summary, files: [])
+        }
+        let meetings = [
+            meeting("a", daysAgo: 0, "- [ ] Me: Send the deck by Friday\n- [ ] Me: Book a room for the offsite\n- [ ] Ben: Share the numbers"),
+            meeting("b", daysAgo: 1, "- [ ] Me: Book a room for the offsite\n- [ ] Me: Draft the plan next week"),
+            meeting("c", daysAgo: 40, "- [ ] Me: Tidy the old wiki"),
+        ]
+        let items = meetings.flatMap { ActionItems.parse($0.summary, meetingID: $0.id) }
+        let board = TodoBoard.make(items: items, meetings: meetings, userName: "Alex", now: now, calendar: cal)
+        #expect(board.week.map(\.item.text) == ["Send the deck by Friday"])
+        #expect(board.later.map(\.item.text) == ["Draft the plan next week"])
+        #expect(board.undated.map(\.item.text) == ["Book a room for the offsite"])
+        #expect(board.undated.first?.items.count == 2) // said twice, one line
+        #expect(board.older.map(\.item.text) == ["Tidy the old wiki"])
+        #expect(board.owed.map(\.owner) == ["Ben"])
+        #expect(board.openMine == 4)
+    }
+
+    @Test func lateIsAWordNotAnAlarm() {
+        let now = Date()
+        let label = TodoDue.label(Calendar.current.date(byAdding: .day, value: -1, to: now)!, now: now)
+        #expect(label == ("was due yesterday", true))
+    }
+}

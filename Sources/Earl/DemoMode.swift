@@ -41,13 +41,13 @@ enum DemoMode {
     @MainActor static var settingsOpen: SettingsCapability?
 
     static let screens = ["library-meeting", "meeting-transcript", "meeting-processing", "meeting-failed", "recording",
-                          "todos", "engine", "engine-tall", "engine-notes", "engine-transcript", "engine-narrow",
+                          "todos", "todos-wide", "engine", "engine-tall", "engine-notes", "engine-transcript", "engine-narrow",
                           "engine-calls", "engine-calendar", "engine-briefs", "engine-shortcut", "engine-recording",
                           "engine-whosTalking", "engine-captions", "engine-vocabulary", "engine-speakers",
                           "engine-privacy", "engine-storage", "engine-general", "engine-ollama", "engine-none", "empty", "menubar", "menubar-recording", "offer",
                           "components", // U-1
                           "search", // U-3
-                          "brief", "series", // S-2
+                          "brief", "series", "series-standup", "series-townhall", // S-2, S-4
                           "meeting-daily", // S-1
                           "meeting-townhall", // K-1
                           "meeting-conversation", // N-1: the conversation opened beside the notes
@@ -309,6 +309,9 @@ private final class DemoRunner {
         case "todos":
             state.selection = .todos
             try await window(name)
+        case "todos-wide": // T-2: three columns beside what's owed to you
+            state.selection = .todos
+            try await window(name, width: 1600, height: 1000)
         case "engine", "engine-tall", "engine-notes", "engine-transcript", "engine-narrow", "engine-calls", "engine-calendar", "engine-briefs",
              "engine-shortcut", "engine-recording", "engine-whosTalking", "engine-captions", "engine-vocabulary",
              "engine-speakers", "engine-privacy", "engine-storage", "engine-general", "engine-ollama", "engine-none", "engine-builtin", "engine-builtin-downloading":
@@ -412,6 +415,12 @@ private final class DemoRunner {
             try await window(name)
         case "series": // S-2: a series with nothing coming
             state.selection = .series(DemoData.productSyncSeries)
+            try await window(name)
+        case "series-townhall": // S-4: a town hall leads with what was said; no one's to-dos to chase
+            state.selection = .series(MeetingSeries.key(title: "Company all-hands") ?? "company all-hands")
+            try await window(name)
+        case "series-standup": // S-4: a stand-up series leads with the last round
+            state.selection = .series(MeetingSeries.key(title: "Daily standup") ?? "daily standup")
             try await window(name)
         case "components": // U-1: the paper foundation on one page
             try await panel(name, width: 1240) { ComponentSheet(next: data.events().next, now: Date()) }
