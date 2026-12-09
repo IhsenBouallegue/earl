@@ -1,4 +1,5 @@
 import EarlCore
+import EarlLLM
 import SwiftUI
 
 // T-2: the To-dos page by when. Yours in three columns (This week, Later, No
@@ -39,6 +40,8 @@ struct TodoBoard: Equatable {
     var openMine = 0
     var openOwed = 0
     var doneCount = 0
+    /// Others' open to-dos older than a month, left off the rail.
+    var owedOlder = 0
 
     static let staleAfter: TimeInterval = 30 * 86_400
 
@@ -103,16 +106,25 @@ struct TodoBoard: Equatable {
 
         var people: [TodoPerson] = []
         for e in others {
-            let key = ActionItems.normalize(e.item.owner ?? "")
+            // Older than a month: folded under the column, like your own.
+            if !e.done, now.timeIntervalSince(e.said) > staleAfter, (e.due ?? .distantPast) < today {
+                board.owedOlder += 1
+                continue
+            }
+            var key = ActionItems.normalize(e.item.owner ?? "")
+            // "Mm", "Okay": a filler word guessed as a name is no one.
+            if SpeakerNameGuesser.fillers.contains(key) || key.hasPrefix("speaker ") { key = "" }
             if let i = people.firstIndex(where: { $0.id == key }) {
                 people[i].entries.append(e)
             } else {
                 let look = e.item.owner.flatMap { o in byID[e.item.meetingID].flatMap { TodoOwner.look(for: o, in: $0.speakers) } }
-                people.append(TodoPerson(owner: key.isEmpty ? nil : e.item.owner, look: look ?? .voice(3), entries: [e]))
+                people.append(TodoPerson(owner: key.isEmpty ? nil : e.item.owner, look: key.isEmpty ? .voice(3) : look ?? .voice(3),
+                                         entries: [e]))
             }
         }
         // No one named last; the rest as they were said, newest first.
         board.owed = people.filter { $0.owner != nil } + people.filter { $0.owner == nil }
+        board.openOwed = people.reduce(0) { $0 + $1.entries.filter { !$0.done }.count }
         return board
     }
 }
@@ -154,6 +166,10 @@ struct TodoList: View {
     @State private var olderOpen = false
     /// Ticked while the page is open: they stay where they were.
     @State private var kept: Set<String> = []
+    @State private var expanded: Set<String> = []
+
+    /// Lines per person on the rail before "N more".
+    static let perPerson = 3
 
     static let gap: CGFloat = 28
     static let columnMin: CGFloat = 230
@@ -231,28 +247,32 @@ struct TodoList: View {
         .foregroundStyle(Paper.inkMuted)
     }
 
+    /// T-2 (after real data): yours as one list down the page, This week,
+    /// Later, No date one under the other (an empty one is left out), so a
+    /// list that's mostly undated still reads well; owed to you beside it.
     @ViewBuilder
     private func columns(_ board: TodoBoard, width: CGFloat) -> some View {
-        let rail = width >= 760 ? min(360, max(280, width * 0.3)) : 0
-        let main = width - (rail > 0 ? rail + Self.gap * 1.5 : 0)
-        let three = main >= 3 * Self.columnMin + 2 * Self.gap
-        let mineColumns = Group {
-            column("This week", board.week)
-            column("Later", board.later)
-            column("No date", board.undated, older: board.older)
-        }
-        HStack(alignment: .top, spacing: Self.gap * 1.5) {
-            if three {
-                HStack(alignment: .top, spacing: Self.gap) { mineColumns }
-                    .frame(width: max(0, main))
-            } else {
-                VStack(alignment: .leading, spacing: 30) { mineColumns }
-                    .frame(width: rail > 0 ? max(0, main) : nil)
-                    .frame(maxWidth: rail > 0 ? nil : .infinity, alignment: .leading)
-            }
+        let rail = width >= 760 ? min(420, max(300, width * 0.36)) : 0
+        HStack(alignment: .top, spacing: Self.gap * 1.6) {
+            mineList(board).frame(maxWidth: 760, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             if rail > 0 { owedColumn(board).frame(width: rail) }
         }
         if rail == 0 { owedColumn(board).padding(.top, 30) }
+    }
+
+    private func mineList(_ board: TodoBoard) -> some View {
+        let sections = [("This week", board.week), ("Later", board.later), ("No date", board.undated)]
+            .filter { !$0.1.isEmpty }
+        return VStack(alignment: .leading, spacing: 30) {
+            if sections.isEmpty && board.older.isEmpty {
+                column("Yours", [])
+            }
+            ForEach(Array(sections.enumerated()), id: \.element.0) { i, section in
+                column(section.0, section.1, older: i == sections.count - 1 ? board.older : [])
+            }
+            if sections.isEmpty && !board.older.isEmpty { column("Yours", [], older: board.older) }
+        }
     }
 
     private func header(_ title: String, count: Int) -> some View {
@@ -305,7 +325,7 @@ struct TodoList: View {
     private func owedColumn(_ board: TodoBoard) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             header("Owed to you", count: board.openOwed)
-            if board.owed.isEmpty {
+            if board.owed.isEmpty && board.owedOlder == 0 {
                 Text("Nobody owes you anything.")
                     .font(.paperBody)
                     .foregroundStyle(Paper.inkMuted)
@@ -319,12 +339,21 @@ struct TodoList: View {
                             .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(person.owner == nil ? Paper.inkMuted : Paper.ink)
                     }
-                    ForEach(person.entries) { entry in
+                    let open = expanded.contains(person.id)
+                    ForEach(open ? person.entries : Array(person.entries.prefix(Self.perPerson))) { entry in
                         TodoRow(entry: entry,
                                 meetings: entry.items.compactMap { i in meetings.first { $0.id == i.meetingID } },
                                 now: now, mine: false, sent: false,
                                 onToggle: { toggle(entry) }, onOpen: onOpen, onSend: {})
                             .padding(.leading, 31)
+                    }
+                    if person.entries.count > Self.perPerson {
+                        MoreLine(text: open ? "Fewer" : "\(person.entries.count - Self.perPerson) more", open: open) {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                if open { expanded.remove(person.id) } else { expanded.insert(person.id) }
+                            }
+                        }
+                        .padding(.leading, 31)
                     }
                 }
                 .padding(.top, 12)
@@ -332,6 +361,12 @@ struct TodoList: View {
                 .overlay(alignment: .top) {
                     if i > 0 { Rectangle().fill(Paper.hairline).frame(height: 1) }
                 }
+            }
+            if board.owedOlder > 0 {
+                Text("\(board.owedOlder) older than a month, left out")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Paper.inkMuted)
+                    .padding(.top, 12)
             }
         }
     }
