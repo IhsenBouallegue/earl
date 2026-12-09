@@ -9,6 +9,10 @@ import Foundation
 struct DemoData {
     let store: MeetingStore
     let now: Date
+    /// Where the questions asked across all meetings go: the demo's throwaway
+    /// Application Support. Tests pass their own folder, so a test run never
+    /// writes the demo's answers into the real Ask Earl history.
+    var supportDir: URL = Prefs.supportDir
 
     /// IDs of the meetings the screens select.
     struct IDs {
@@ -566,7 +570,7 @@ struct DemoData {
             question: "Did anyone mention the budget for Q1?", scope: .all,
             text: "The roadmap review moved the admin console to Q1, but nobody talked about a budget for it.",
             citations: [], date: now.addingTimeInterval(-20 * 60), notFound: true)
-        try AskHistory.save([dropOff, rollout, budget], to: AskHistory.globalURL)
+        try AskHistory.save([dropOff, rollout, budget], to: supportDir.appendingPathComponent(AskHistory.fileName))
     }
 
     // MARK: - States that come and go

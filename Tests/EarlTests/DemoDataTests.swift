@@ -15,7 +15,7 @@ struct DemoDataTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("earl-demo-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = MeetingStore(root: root)
-        let ids = try DemoData(store: store, now: Date()).writeLibrary()
+        let ids = try DemoData(store: store, now: Date(), supportDir: root.appendingPathComponent("support")).writeLibrary()
         return (store, ids, root)
     }
 
@@ -50,6 +50,15 @@ struct DemoDataTests {
         #expect(mine.count >= 3)
         #expect(items.count > mine.count)
         #expect(items.contains { $0.done })
+    }
+
+    @Test func libraryLeavesTheRealAskHistoryAlone() throws {
+        let real = AskHistory.globalURL
+        let before = try? Data(contentsOf: real)
+        let (_, _, root) = try library()
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect((try? Data(contentsOf: real)) == before)
+        #expect(!AskHistory.load(root.appendingPathComponent("support").appendingPathComponent(AskHistory.fileName)).isEmpty)
     }
 
     @Test func demoModeIsOffInTests() {
