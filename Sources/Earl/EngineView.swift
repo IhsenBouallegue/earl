@@ -655,7 +655,7 @@ private struct SettingsPage: View {
         // D-3: Earl picks the note writer by what's on this Mac.
         let backend = engine.notesBackend
         return VStack(alignment: .leading, spacing: 20) {
-            OptionGroup(title: "Writer", note: "Automatic uses what runs on this Mac. Any other pick is final: if it's off, notes stop and say so.") {
+            OptionGroup(title: "Writer", note: "Any pick but Automatic is final: if it's off, notes stop and say why.") {
                 NotesWriterList()
             }
             if backend.isLMStudio { OptionRow(label: "LM Studio") { lmStudioButtons } }
