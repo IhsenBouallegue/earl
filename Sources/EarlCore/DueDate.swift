@@ -34,8 +34,10 @@ package enum DueDate {
 
         // A weekday after a deadline word: "by Friday", "until Monday", "bis Montag".
         for (names, weekday) in weekdays {
+            // The name alone first: most to-dos name no weekday, and the lead
+            // phrases can only be there when the name is.
             let named = names.contains { name in
-                leads.contains { s.contains(" \($0) \(name)") || s.contains(" \($0) next \(name)") }
+                s.contains(name) && leads.contains { s.contains(" \($0) \(name)") || s.contains(" \($0) next \(name)") }
             }
             if named { return next(weekday: weekday, after: day, calendar: calendar) }
         }
@@ -100,18 +102,17 @@ package enum DueDate {
             return calendar.startOfDay(for: date)
         }
 
-        let monthAlternatives = months.map(\.0).sorted { $0.count > $1.count }.joined(separator: "|")
         // "24 Dec", "24. Dezember", "24th of December"
-        if let m = firstMatch(#"(?<![\d.])(\d{1,2})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?("# + monthAlternatives + #")\b"#, in: s),
+        if let m = firstMatch(dayMonth, in: s),
            let d = Int(m[1]), let month = months.first(where: { $0.0 == m[2] })?.1 { return make(d, month) }
         // "Dec 24", "December 24th"
-        if let m = firstMatch(#"\b("# + monthAlternatives + #")\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b"#, in: s),
+        if let m = firstMatch(monthDay, in: s),
            let d = Int(m[2]), let month = months.first(where: { $0.0 == m[1] })?.1 { return make(d, month) }
         // "24.12." or "24.12.2026"
-        if let m = firstMatch(#"(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:\d{2,4})?(?!\d)"#, in: s),
+        if let m = firstMatch(numeric, in: s),
            let d = Int(m[1]), let month = Int(m[2]) { return make(d, month) }
         // "by the 24th", "on the 3rd": this month's, or next month's if it has passed.
-        if let m = firstMatch(#"\b(?:by|until|before|on|due)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b"#, in: s),
+        if let m = firstMatch(ordinal, in: s),
            let d = Int(m[1]) {
             let dayOfMonth = calendar.component(.day, from: day)
             let month = d >= dayOfMonth ? saidMonth : saidMonth % 12 + 1
@@ -120,9 +121,17 @@ package enum DueDate {
         return nil
     }
 
-    private static func firstMatch(_ pattern: String, in s: String) -> [String]? {
-        guard let re = try? NSRegularExpression(pattern: pattern),
-              let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
+    // Compiled once: building them for every to-do made the To-dos page slow to open.
+    private static let monthAlternatives = months.map(\.0).sorted { $0.count > $1.count }.joined(separator: "|")
+    private static let dayMonth = regex(#"(?<![\d.])(\d{1,2})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?("# + monthAlternatives + #")\b"#)
+    private static let monthDay = regex(#"\b("# + monthAlternatives + #")\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b"#)
+    private static let numeric = regex(#"(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:\d{2,4})?(?!\d)"#)
+    private static let ordinal = regex(#"\b(?:by|until|before|on|due)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b"#)
+
+    private static func regex(_ pattern: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: pattern) }
+
+    private static func firstMatch(_ re: NSRegularExpression?, in s: String) -> [String]? {
+        guard let re, let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
         return (0..<m.numberOfRanges).map { i in
             Range(m.range(at: i), in: s).map { String(s[$0]) } ?? ""
         }

@@ -50,7 +50,9 @@ struct Job: Identifiable {
 
 @MainActor
 final class AppState: ObservableObject {
-    @Published private(set) var meetings: [Meeting] = []
+    @Published private(set) var meetings: [Meeting] = [] { didSet { meetingsVersion &+= 1 } }
+    /// Rises with every change to `meetings`, so views can keep what they derive from them.
+    private(set) var meetingsVersion = 0
     @Published var selection: SidebarItem?
     /// R3-2: every checkbox line across meetings, derived on reload().
     @Published private(set) var actionItems: [ActionItem] = []

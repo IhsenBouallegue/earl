@@ -110,12 +110,33 @@ enum ActionItems {
 
     /// 0...1: how alike two tasks read, by shared words or by spelling.
     static func similarity(_ a: String, _ b: String) -> Double {
-        let na = normalize(a), nb = normalize(b)
-        if na == nb { return 1 }
-        if na.isEmpty || nb.isEmpty { return 0 }
-        let wa = Set(na.split(separator: " ")), wb = Set(nb.split(separator: " "))
+        similarity(Compared(a), Compared(b))
+    }
+
+    /// A text made ready for `similarity` once, for comparing it with many others.
+    struct Compared {
+        let text: String
+        let words: Set<Substring>
+        let chars: [Character]
+
+        init(_ raw: String) {
+            text = ActionItems.normalize(raw)
+            words = Set(text.split(separator: " "))
+            chars = Array(text)
+        }
+    }
+
+    static func similarity(_ a: Compared, _ b: Compared) -> Double {
+        if a.text == b.text { return 1 }
+        if a.text.isEmpty || b.text.isEmpty { return 0 }
+        let wa = a.words, wb = b.words
         let dice = 2 * Double(wa.intersection(wb).count) / Double(wa.count + wb.count)
-        let chars = 1 - Double(levenshtein(Array(na), Array(nb))) / Double(max(na.count, nb.count))
+        let ca = a.chars, cb = b.chars
+        let longest = Double(max(ca.count, cb.count))
+        // The edit distance is at least the difference in length; when even
+        // that best case can't beat the shared words, skip counting it.
+        guard 1 - Double(abs(ca.count - cb.count)) / longest > dice else { return dice }
+        let chars = 1 - Double(levenshtein(ca, cb)) / longest
         return max(dice, chars)
     }
 
@@ -123,12 +144,13 @@ enum ActionItems {
 
     private static func levenshtein(_ a: [Character], _ b: [Character]) -> Int {
         var previous = Array(0...b.count)
+        var current = previous
         for (i, ca) in a.enumerated() {
-            var current = [i + 1]
+            current[0] = i + 1
             for (j, cb) in b.enumerated() {
-                current.append(min(previous[j + 1] + 1, current[j] + 1, previous[j] + (ca == cb ? 0 : 1)))
+                current[j + 1] = min(previous[j + 1] + 1, current[j] + 1, previous[j] + (ca == cb ? 0 : 1))
             }
-            previous = current
+            swap(&previous, &current)
         }
         return previous[b.count]
     }
@@ -473,7 +495,7 @@ struct TodosView: View {
     }
 
     var body: some View {
-        TodoList(items: state.actionItems, meetings: state.meetings,
+        TodoList(items: state.actionItems, meetings: state.meetings, meetingsVersion: state.meetingsVersion,
                  userName: userName.isEmpty ? nil : userName, sent: reminders.sent,
                  onToggle: { state.toggleTodo($0) },
                  onOpen: { state.selection = .meeting($0) },

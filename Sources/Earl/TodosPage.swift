@@ -45,6 +45,16 @@ struct TodoBoard: Equatable {
 
     static let staleAfter: TimeInterval = 30 * 86_400
 
+    /// What a board is built from, to tell when it needs building again.
+    struct Inputs: Equatable {
+        var items: [ActionItem]
+        var meetingsVersion: Int
+        var userName: String?
+        var day: Date
+        var showDone: Bool
+        var keep: Set<String>
+    }
+
     /// `keep`: ids of entries ticked while the page is open; they stay in place.
     static func make(items: [ActionItem], meetings: [Meeting], userName: String?, now: Date,
                      showDone: Bool = false, keep: Set<String> = [], calendar: Calendar = .current) -> TodoBoard {
@@ -55,11 +65,15 @@ struct TodoBoard: Equatable {
 
         func entries(_ items: [ActionItem]) -> [TodoEntry] {
             var out: [TodoEntry] = []
+            // Each entry's first line, owner and text made ready once: comparing
+            // every to-do with every other is what made the page slow to open.
+            var firsts: [(owner: String, text: ActionItems.Compared)] = []
             for item in items {
+                let owner = ActionItems.normalize(item.owner ?? ""), text = ActionItems.Compared(item.text)
                 // The same task said again (in a later stand-up, say) is one line.
-                if let i = out.firstIndex(where: { e in
-                    e.done == item.done && ActionItems.normalize(e.item.owner ?? "") == ActionItems.normalize(item.owner ?? "")
-                        && ActionItems.similarity(e.item.text, item.text) >= ActionItems.sameTaskThreshold
+                if let i = out.indices.first(where: { i in
+                    out[i].done == item.done && firsts[i].owner == owner
+                        && ActionItems.similarity(firsts[i].text, text) >= ActionItems.sameTaskThreshold
                 }) {
                     out[i].items.append(item)
                     if out[i].due == nil { out[i].due = DueDate.parse(item.text, said: said(item), calendar: calendar) }
@@ -67,6 +81,7 @@ struct TodoBoard: Equatable {
                 }
                 out.append(TodoEntry(items: [item], due: DueDate.parse(item.text, said: said(item), calendar: calendar),
                                      said: said(item)))
+                firsts.append((owner, text))
             }
             return out
         }
@@ -152,6 +167,8 @@ enum TodoDue {
 struct TodoList: View {
     let items: [ActionItem]
     let meetings: [Meeting]
+    /// `AppState.meetingsVersion`; with it the board is kept between draws.
+    var meetingsVersion: Int?
     var userName: String?
     var sent: Set<String> = []
     var showDone = false
@@ -175,9 +192,22 @@ struct TodoList: View {
     static let columnMin: CGFloat = 230
 
     private var board: TodoBoard {
-        TodoBoard.make(items: items, meetings: meetings, userName: userName, now: now,
-                       showDone: doneOpen ?? showDone, keep: kept)
+        let showDone = doneOpen ?? showDone
+        guard let meetingsVersion else {
+            return TodoBoard.make(items: items, meetings: meetings, userName: userName, now: now, showDone: showDone, keep: kept)
+        }
+        let key = TodoBoard.Inputs(items: items, meetingsVersion: meetingsVersion, userName: userName,
+                                   day: Calendar.current.startOfDay(for: now), showDone: showDone, keep: kept)
+        if let last = Self.last, last.key == key { return last.board }
+        let board = TodoBoard.make(items: items, meetings: meetings, userName: userName, now: now, showDone: showDone, keep: kept)
+        Self.last = (key, board)
+        return board
     }
+
+    /// The last board built. Sorting and merging every to-do takes a while, and
+    /// the page is drawn several times on the way in and out; building it once
+    /// per change keeps switching to To-dos instant.
+    @MainActor private static var last: (key: TodoBoard.Inputs, board: TodoBoard)?
 
     var body: some View {
         let board = board
