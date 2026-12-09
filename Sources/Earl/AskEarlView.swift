@@ -167,7 +167,7 @@ private struct AskEarlPanel: ViewModifier {
     }
 
     private var seriesMembers: [Meeting] {
-        MeetingSeries.members(of: meeting, in: state.meetings).filter(\.hasContent)
+        state.series.members(of: meeting).filter(\.hasContent)
     }
 
     func body(content: Content) -> some View {
@@ -226,7 +226,7 @@ private struct AskEarlPanel: ViewModifier {
                     AskDrawer(session: session, height: geo.size.height, currentMeeting: meeting,
                               scopeName: scopes.first { $0.0 == session.scope }?.1,
                               suggestions: suggestionList, onSuggest: { session.ask($0, meetings: state.meetings) },
-                              onCite: cite, onSettings: { state.selection = .engine })
+                              onCite: cite, onSettings: { state.selection = .engine }, onClose: { session.close() })
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
@@ -282,8 +282,6 @@ struct AskField: View {
     var placeholder: String
     /// The scope menu; one entry hides it.
     var scopes: [(AskScope, String)]
-    /// The Ask page keeps the field to its reading measure.
-    var maxWidth: CGFloat = .infinity
     /// ⌘J: open what the field belongs to (the meeting's chat).
     var onSummon: (() -> Void)? = nil
     var submit: () -> Void
@@ -314,7 +312,6 @@ struct AskField: View {
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card, style: .continuous)
             .strokeBorder(focused.wrappedValue ? Paper.ticketDash : Paper.hairline))
         .shadow(color: .black.opacity(0.1), radius: 14, x: 0, y: 6)
-        .frame(maxWidth: maxWidth)
         .padding(.horizontal, Self.inset)
         .padding(.top, 6)
         .padding(.bottom, 12)
@@ -359,16 +356,24 @@ struct AskField: View {
 
 /// The chat, in the page's whole place: a header (Earl, "Ask Earl", what
 /// it's about, close), then the conversation in a readable column, newest at
-/// the bottom. Empty, Earl offers a few questions to start with.
+/// the bottom. Empty, Earl offers a few questions to start with. The meeting
+/// page opens it over the notes; the Ask page is this and the field.
 struct AskDrawer: View {
     @ObservedObject var session: AskSession
-    let height: CGFloat
-    let currentMeeting: Meeting
+    /// The meeting page's height; nil fills what's there.
+    var height: CGFloat?
+    /// The meeting the chat is about, so its moments show only the clock.
+    var currentMeeting: Meeting?
     var scopeName: String?
+    /// Which meeting each answer came from (asked across meetings).
+    var showsScope = false
+    var emptyText = "Ask me anything about this meeting."
     var suggestions: [String] = []
     var onSuggest: (String) -> Void = { _ in }
     var onCite: (Citation) -> Void
     var onSettings: () -> Void
+    /// "Back to the notes"; nil on the Ask page, which has nothing beneath.
+    var onClose: (() -> Void)?
 
     /// The conversation's column: long enough for a paragraph, short enough to read.
     static let column: CGFloat = 920
@@ -382,18 +387,21 @@ struct AskDrawer: View {
                     Text("· " + scopeName).font(.system(size: 14)).foregroundStyle(Paper.inkMuted)
                 }
                 Spacer(minLength: 8)
-                Button { withAnimation(.easeOut(duration: 0.2)) { session.close() } } label: {
-                    Label("Back to the notes", systemImage: "xmark")
-                        .labelStyle(.titleAndIcon)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Paper.inkMuted)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .contentShape(Rectangle())
+                if let onClose {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { onClose() } } label: {
+                        Label("Back to the notes", systemImage: "xmark")
+                            .labelStyle(.titleAndIcon)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Paper.inkMuted)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Back to the notes (Esc)")
                 }
-                .buttonStyle(.plain)
-                .help("Back to the notes (Esc)")
             }
+            .frame(height: 30)
             .padding(.horizontal, Paper.Space.pageX)
             .padding(.vertical, 12)
             Rectangle().fill(Paper.hairline).frame(height: 1)
@@ -402,7 +410,8 @@ struct AskDrawer: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        AskThread(session: session, currentMeetingID: currentMeeting.id, onCite: onCite, onSettings: onSettings)
+                        AskThread(session: session, currentMeetingID: currentMeeting?.id, showsScope: showsScope,
+                                  onCite: onCite, onSettings: onSettings)
                             .frame(maxWidth: Self.column)
                             .padding(.horizontal, Paper.Space.pageX)
                             .padding(.top, 24)
@@ -416,16 +425,20 @@ struct AskDrawer: View {
                 }
             }
         }
+        .frame(maxHeight: height ?? .infinity)
         .frame(height: height)
         .background(Paper.paper)
-        .onExitCommand { withAnimation(.easeOut(duration: 0.2)) { session.close() } }
+        .onExitCommand {
+            guard let onClose else { return }
+            withAnimation(.easeOut(duration: 0.2)) { onClose() }
+        }
     }
 
     private var empty: some View {
         VStack(spacing: 18) {
             Spacer(minLength: 0)
             EarlAvatar(size: 44)
-            Text("Ask me anything about this meeting.").font(.paperLede).foregroundStyle(Paper.inkMuted)
+            Text(emptyText).font(.paperLede).foregroundStyle(Paper.inkMuted)
             HStack(spacing: 10) {
                 ForEach(suggestions, id: \.self) { q in
                     Button(q) { onSuggest(q) }.buttonStyle(.paperSecondary)
@@ -750,49 +763,24 @@ struct AnswerText: View {
 
 // MARK: - The Ask page
 
-/// Questions across every meeting: the masthead, the answers full width,
-/// the field at the bottom.
+/// Questions across every meeting: the same chat as on a meeting page (header,
+/// conversation, field), with the page's masthead above it.
 struct AskPage: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var session = AskCenter.shared.all
     @FocusState private var focused: Bool
 
+    static let suggestions = ["What do I owe?", "What was decided this week?", "Who is waiting on me?"]
+
     var body: some View {
         VStack(spacing: 0) {
-            Masthead("Ask Earl · All meetings")
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        // The same headline slot as every other page.
-                        // The masthead names the page; the headline asks.
-                        Text("What would you like to know?")
-                            .font(.paperHeadline)
-                            .foregroundStyle(Paper.ink)
-                        Text("Anything said in any of your meetings.")
-                            .font(PageGrid.sublineFont)
-                            .foregroundStyle(Paper.inkMuted)
-                            .padding(.top, PageGrid.subline)
-                        Group {
-                            if session.history.isEmpty && session.pending == nil {
-                                empty
-                            } else {
-                                AskThread(session: session, currentMeetingID: nil, showsScope: true,
-                                          onCite: open, onSettings: { state.selection = .engine })
-                            }
-                        }
-                        .padding(.top, 26)
-                    }
-                    .frame(maxWidth: AskDrawer.column, alignment: .leading)
-                    .padding(.horizontal, Paper.Space.pageX)
-                    .padding(.top, PageGrid.top)
-                    .padding(.bottom, PageGrid.bottom)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .onChange(of: session.history.count, initial: true) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
-                .onChange(of: session.liveText) { _, _ in proxy.scrollTo(AskThread.bottom, anchor: .bottom) }
-            }
+            Masthead(mastheadText)
+            AskDrawer(session: session, scopeName: "All meetings", showsScope: true,
+                      emptyText: "Ask me anything said in any of your meetings.",
+                      suggestions: Self.suggestions, onSuggest: { session.ask($0, meetings: state.meetings) },
+                      onCite: open, onSettings: { state.selection = .engine })
             AskField(session: session, focused: $focused, placeholder: "Ask about any meeting…",
-                     scopes: [(.all, "All meetings")], maxWidth: AskDrawer.column + 24) {
+                     scopes: [(.all, "All meetings")]) {
                 session.ask(meetings: state.meetings)
             }
         }
@@ -805,14 +793,12 @@ struct AskPage: View {
         }
     }
 
-    private var empty: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            EarlAvatar(size: 40)
-            EarlLine(lead: "At your service.",
-                     text: "I keep every word, discreetly. Ask me who promised what, when something was decided, "
-                         + "or what changed since last time.",
-                     leadSize: 21, textFont: .paperLede)
-        }
+    /// What the chat is about, where a meeting page names its meeting.
+    private var mastheadText: String {
+        let n = state.meetings.count
+        let words = n == 1 ? "1 meeting" : "\(n) meetings"
+        guard let first = state.meetings.map(\.info.startedAt).min() else { return words }
+        return words + " · since " + first.formatted(.dateTime.day().month(.abbreviated))
     }
 
     private func open(_ c: Citation) {
