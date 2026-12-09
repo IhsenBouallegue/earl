@@ -106,6 +106,7 @@ final class AppState: ObservableObject {
 
     init() {
         Prefs.register()
+        Prefs.migrateServerURL()
         reload()
         guard !DemoMode.isActive else { return } // U-0: no services, no processing
         // D-3: a built-in notes server left by a crash goes; a running one waits for meetings in progress.

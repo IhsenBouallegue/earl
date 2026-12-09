@@ -89,7 +89,7 @@ struct BuiltInModelTests {
     }
 
     @Test func tooLargeForThisMacMeansNothingWritesNotes() {
-        let f = FoundServers(userURL: nil, lmStudioModels: nil, lmStudioInstalled: false, ollamaModels: nil,
+        let f = FoundServers(lmStudioModels: nil, lmStudioInstalled: false, ollamaModels: nil,
                              builtInDownloaded: [Self.tier64])
         #expect(NotesEngine.choose(f, memory: Self.gb(16), preferredModel: nil) == .none)
     }
@@ -118,7 +118,7 @@ struct BuiltInModelTests {
     }
 
     @Test func chooseUsesTheTierForThisMac() {
-        let f = FoundServers(userURL: nil, lmStudioModels: nil, lmStudioInstalled: false, ollamaModels: nil,
+        let f = FoundServers(lmStudioModels: nil, lmStudioInstalled: false, ollamaModels: nil,
                              builtInDownloaded: [Self.tier64, Self.tier16])
         #expect(NotesEngine.choose(f, memory: Self.gb(16), preferredModel: nil) == .builtIn(model: Self.tier16))
         #expect(NotesEngine.choose(f, memory: Self.gb(96), preferredModel: nil) == .builtIn(model: Self.tier64))
@@ -128,7 +128,7 @@ struct BuiltInModelTests {
     /// A Mac with no LM Studio or Ollama and the file on disk: built in.
     @Test func discoveredBuiltInIsChosen() async {
         let found = await NotesEngine.discover(lmStudioURL: "http://127.0.0.1:9", ollamaURL: "http://127.0.0.1:9",
-                                               lmStudioInstalled: false, builtIn: [Self.tier16], userURL: nil)
+                                               lmStudioInstalled: false, builtIn: [Self.tier16], servers: [])
         #expect(NotesEngine.choose(found, memory: Self.gb(16), preferredModel: "google/gemma-4-e4b") == .builtIn(model: Self.tier16))
     }
 

@@ -132,7 +132,8 @@ package struct BuiltInModel: Equatable, Hashable, Sendable {
 }
 
 package enum NotesBackend: Equatable {
-    case custom(url: String)
+    /// A server the user added; `model` is the one it serves, when it says.
+    case custom(url: String, model: String? = nil)
     case lmStudio(model: String)
     case ollama(model: String)
     case builtIn(model: BuiltInModel)
@@ -141,10 +142,70 @@ package enum NotesBackend: Equatable {
 
 extension NotesBackend {
     package var isBuiltIn: Bool { if case .builtIn = self { true } else { false } }
+    package var isLMStudio: Bool { if case .lmStudio = self { true } else { false } }
+    package var isCustom: Bool { if case .custom = self { true } else { false } }
+}
+
+/// A server the user added to the writer list (Settings → Notes).
+package struct NotesServer: Codable, Equatable, Hashable, Identifiable, Sendable {
+    package var id: String
+    package var name: String
+    /// The OpenAI-compatible base URL, …/v1.
+    package var url: String
+
+    package init(id: String = UUID().uuidString, name: String, url: String) {
+        self.id = id
+        self.name = name
+        self.url = url
+    }
+
+    /// "localhost:8098" → "http://localhost:8098/v1": what people type, made a base URL.
+    package static func baseURL(from typed: String) -> String? {
+        var t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        if !t.contains("://") { t = "http://" + t }
+        while t.hasSuffix("/") { t.removeLast() }
+        guard let c = URLComponents(string: t), let scheme = c.scheme, ["http", "https"].contains(scheme),
+              let host = c.host, !host.isEmpty else { return nil }
+        if c.path.isEmpty { t += "/v1" }
+        return t
+    }
+}
+
+/// Which writer the user picked. Anything but `.automatic` is final: when it
+/// is off, notes fail with a clear message rather than go somewhere else.
+package enum NotesWriter: Equatable, Hashable, Sendable {
+    case automatic, lmStudio, ollama, builtIn
+    case server(id: String)
+
+    package init(rawValue: String) {
+        switch rawValue {
+        case "lmStudio": self = .lmStudio
+        case "ollama": self = .ollama
+        case "builtIn": self = .builtIn
+        default:
+            if rawValue.hasPrefix("server:") { self = .server(id: String(rawValue.dropFirst(7))) }
+            else { self = .automatic }
+        }
+    }
+
+    package var rawValue: String {
+        switch self {
+        case .automatic: "automatic"
+        case .lmStudio: "lmStudio"
+        case .ollama: "ollama"
+        case .builtIn: "builtIn"
+        case .server(let id): "server:\(id)"
+        }
+    }
 }
 
 package struct FoundServers: Equatable {
-    package var userURL: String?
+    /// The writer picked in Settings.
+    package var writer: NotesWriter = .automatic
+    /// The servers the user added, and the models each lists (nil: not reachable).
+    package var servers: [NotesServer] = []
+    package var serverModels: [String: [String]] = [:]
     package var lmStudioModels: [LMStudioModel]?
     package var lmStudioInstalled: Bool
     package var ollamaModels: [OllamaModel]?
@@ -152,8 +213,12 @@ package struct FoundServers: Equatable {
     /// The notes model was chosen in Settings (not just the default).
     package var llmModelStored: Bool = false
 
-    package init(userURL: String? = nil, lmStudioModels: [LMStudioModel]? = nil, lmStudioInstalled: Bool, ollamaModels: [OllamaModel]? = nil, builtInDownloaded: [BuiltInModel], llmModelStored: Bool = false) {
-        self.userURL = userURL
+    package init(writer: NotesWriter = .automatic, servers: [NotesServer] = [], serverModels: [String: [String]] = [:],
+                 lmStudioModels: [LMStudioModel]? = nil, lmStudioInstalled: Bool, ollamaModels: [OllamaModel]? = nil,
+                 builtInDownloaded: [BuiltInModel], llmModelStored: Bool = false) {
+        self.writer = writer
+        self.servers = servers
+        self.serverModels = serverModels
         self.lmStudioModels = lmStudioModels
         self.lmStudioInstalled = lmStudioInstalled
         self.ollamaModels = ollamaModels
@@ -172,21 +237,33 @@ package enum NotesEngine {
     package static let ollamaURL = "http://localhost:11434"
 
     package static func choose(_ f: FoundServers, memory: UInt64, preferredModel: String?) -> NotesBackend {
-        if let url = f.userURL { return .custom(url: url) }
+        switch f.writer {
+        case .automatic: break
+        case .lmStudio:
+            // Picked: LM Studio it is, started by Earl when it's off.
+            if let pick = lmStudioChoice(f.lmStudioModels ?? [], memory: memory, preferred: preferredModel) {
+                return .lmStudio(model: pick)
+            }
+            return .lmStudio(model: f.llmModelStored ? preferredModel ?? defaultLMStudioModel : defaultLMStudioModel)
+        case .ollama:
+            let all = f.ollamaModels ?? []
+            let preferred = preferredModel.map { OllamaContext.base(of: $0, among: all) }
+            return .ollama(model: ollamaChoice(all, memory: memory, preferred: preferred) ?? "")
+        case .builtIn:
+            return BuiltInModel.best(of: f.builtInDownloaded, memory: memory).map { .builtIn(model: $0) } ?? .none
+        case .server(let id):
+            if let server = f.servers.first(where: { $0.id == id }) {
+                let models = f.serverModels[id] ?? []
+                let model = preferredModel.flatMap { models.contains($0) ? $0 : nil } ?? models.first
+                return .custom(url: server.url, model: model)
+            }
+            // A server that was removed: back to Earl's choice.
+        }
         let ollama = ollamaChoice(f.ollamaModels ?? [], memory: memory,
                                   preferred: preferredModel.map { OllamaContext.base(of: $0, among: f.ollamaModels ?? []) })
 
         if let models = f.lmStudioModels {
-            let llms = models.filter(\.isLLM)
-            if let preferredModel, llms.contains(where: { $0.key == preferredModel }) {
-                return .lmStudio(model: preferredModel)
-            }
-            if let best = ModelAdvice.recommended(models, memory: memory) { return .lmStudio(model: best) }
-            // Nothing is recommended (no parsable size, or none fits): still use
-            // what they have, the smallest first, rather than offer a download.
-            if let smallest = llms.min(by: { ($0.size_bytes ?? .max, $0.key) < ($1.size_bytes ?? .max, $1.key) }) {
-                return .lmStudio(model: smallest.key)
-            }
+            if let pick = lmStudioChoice(models, memory: memory, preferred: preferredModel) { return .lmStudio(model: pick) }
         } else if f.lmStudioInstalled, !pickedOllamaModel(preferredModel, f.ollamaModels ?? []),
                   f.llmModelStored || ollama == nil {
             // LM Studio is off: Earl starts it, unless Ollama runs with models
@@ -198,6 +275,16 @@ package enum NotesEngine {
         if let ollama { return .ollama(model: ollama) }
         if let built = BuiltInModel.best(of: f.builtInDownloaded, memory: memory) { return .builtIn(model: built) }
         return .none
+    }
+
+    /// The preferred model if LM Studio has it, else the recommended one, else
+    /// the smallest (no parsable size, or none fits: still use what they have
+    /// rather than offer a download). nil when it has no LLM.
+    private static func lmStudioChoice(_ models: [LMStudioModel], memory: UInt64, preferred: String?) -> String? {
+        let llms = models.filter(\.isLLM)
+        if let preferred, llms.contains(where: { $0.key == preferred }) { return preferred }
+        if let best = ModelAdvice.recommended(models, memory: memory) { return best }
+        return llms.min(by: { ($0.size_bytes ?? .max, $0.key) < ($1.size_bytes ?? .max, $1.key) })?.key
     }
 
     /// The preferred model if present, else the largest whose weights fit in
@@ -228,7 +315,8 @@ package enum NotesEngine {
 
     // MARK: Applying the choice
 
-    /// The server URL a user typed: the stored one when it isn't empty or the default.
+    /// The server URL a user typed in the old single field: the stored one
+    /// when it isn't empty or the default. Read once, to add it to the list.
     package static func userURL(stored: String?) -> String? {
         guard let stored, !stored.isEmpty, stored != defaultLMStudioURL else { return nil }
         return stored
@@ -239,7 +327,7 @@ package enum NotesEngine {
     /// when nothing writes notes.
     package static func baseURL(for backend: NotesBackend) -> String? {
         switch backend {
-        case .custom(let url): url
+        case .custom(let url, _): url
         case .lmStudio: lmStudioURL + "/v1"
         case .ollama: ollamaURL + "/v1"
         case .builtIn, .none: nil
@@ -251,7 +339,8 @@ package enum NotesEngine {
         switch backend {
         case .lmStudio(let m), .ollama(let m): m
         case .builtIn(let m): m.id
-        case .custom, .none: fallback
+        case .custom(_, let m): m ?? fallback
+        case .none: fallback
         }
     }
 
@@ -259,11 +348,16 @@ package enum NotesEngine {
     package static func label(_ backend: NotesBackend) -> String {
         switch backend {
         case .lmStudio(let m): "Using LM Studio · \(m.split(separator: "/").last.map(String.init) ?? m)"
-        case .ollama(let m): "Using Ollama · \(m)"
+        case .ollama(let m): m.isEmpty ? "Using Ollama" : "Using Ollama · \(m)"
         case .builtIn(let m): "Built in · \(m.displayName)"
-        case .custom(let url): "Using \(URLComponents(string: url).flatMap { c in c.host.map { h in c.port.map { "\(h):\($0)" } ?? h } } ?? url)"
+        case .custom(let url, _): "Using \(hostAndPort(url))"
         case .none: "Nothing writes notes yet"
         }
+    }
+
+    /// "localhost:8098" for "http://localhost:8098/v1".
+    package static func hostAndPort(_ url: String) -> String {
+        URLComponents(string: url).flatMap { c in c.host.map { h in c.port.map { "\(h):\($0)" } ?? h } } ?? url
     }
 
     package static let noWriter = "No notes writer is set up yet. Finish getting ready, or turn notes off."
@@ -304,6 +398,19 @@ package enum NotesEngine {
         guard let (data, response) = try? await URLSession.shared.data(for: req),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return ollamaModels(from: data)
+    }
+
+    /// `GET …/v1/models` on a server the user added: the ids it serves, nil when it doesn't answer.
+    package static func serverModels(_ baseURL: String, timeout: TimeInterval = 1.5) async -> [String]? {
+        struct List: Decodable { struct M: Decodable { let id: String }; let data: [M] }
+        let base = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        guard let url = URL(string: base + "/models") else { return nil }
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let list = try? JSONDecoder().decode(List.self, from: data) else { return nil }
+        return list.data.map(\.id).filter { !$0.contains("embed") && !OllamaContext.isDerived($0) }
     }
 
     package static func ollamaModels(from data: Data) -> [OllamaModel]? {

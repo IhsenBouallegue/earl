@@ -44,7 +44,7 @@ enum DemoMode {
                           "todos", "todos-wide", "engine", "engine-tall", "engine-notes", "engine-transcript", "engine-narrow",
                           "engine-calls", "engine-calendar", "engine-briefs", "engine-shortcut", "engine-recording",
                           "engine-whosTalking", "engine-captions", "engine-vocabulary", "engine-speakers",
-                          "engine-privacy", "engine-storage", "engine-general", "engine-ollama", "engine-none", "empty", "menubar", "menubar-recording", "offer",
+                          "engine-privacy", "engine-storage", "engine-general", "engine-ollama", "engine-none", "engine-server", "empty", "menubar", "menubar-recording", "offer",
                           "components", // U-1
                           "search", // U-3
                           "brief", "series", "series-standup", "series-townhall", // S-2, S-4
@@ -314,8 +314,19 @@ private final class DemoRunner {
             try await window(name, width: 1600, height: 1000)
         case "engine", "engine-tall", "engine-notes", "engine-transcript", "engine-narrow", "engine-calls", "engine-calendar", "engine-briefs",
              "engine-shortcut", "engine-recording", "engine-whosTalking", "engine-captions", "engine-vocabulary",
-             "engine-speakers", "engine-privacy", "engine-storage", "engine-general", "engine-ollama", "engine-none", "engine-builtin", "engine-builtin-downloading":
-            if name == "engine-ollama" {
+             "engine-speakers", "engine-privacy", "engine-storage", "engine-general", "engine-ollama", "engine-none", "engine-builtin", "engine-builtin-downloading", "engine-server":
+            if name == "engine-server" {
+                // A server added to the writer list and picked.
+                let server = NotesServer(name: "Mac Studio", url: "http://localhost:8098/v1")
+                Prefs.notesServers = [server]
+                Prefs.notesWriter = .server(id: server.id)
+                state.engine.showDemo(
+                    whisperModels: state.engine.installedModels,
+                    server: Summarizer.ServerStatus(reachable: true, isLMStudio: false, models: [
+                        LLMModel(id: "org/served-model", maxModelLen: 32768),
+                    ]),
+                    meetings: state.meetings, notesBackend: .custom(url: server.url, model: "org/served-model"))
+            } else if name == "engine-ollama" {
                 state.engine.showDemo(
                     whisperModels: state.engine.installedModels,
                     server: Summarizer.ServerStatus(reachable: true, isLMStudio: false, models: [
@@ -350,7 +361,8 @@ private final class DemoRunner {
                 try await panel(name, width: 780) { EngineView().frame(height: 1400) }
                 return
             }
-            DemoMode.settingsOpen = SettingsCapability(rawValue: String(name.dropFirst("engine-".count)))
+            DemoMode.settingsOpen = name == "engine-server" ? .notes
+                : SettingsCapability(rawValue: String(name.dropFirst("engine-".count)))
             state.selection = .engine
             try await window(name)
             DemoMode.settingsOpen = nil

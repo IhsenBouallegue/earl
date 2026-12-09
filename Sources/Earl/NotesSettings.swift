@@ -8,7 +8,7 @@ import Synchronization
 
 extension NotesEngine {
     /// The backend in use: what `discover` and `choose` found last. Until the
-    /// first look, what the settings say (the user's URL, else LM Studio),
+    /// first look, what the settings say (the server picked, else LM Studio),
     /// so nothing changes for anyone before Earl has checked.
     static var current: NotesBackend {
         get { cache.withLock { $0 ?? fallback } }
@@ -17,28 +17,48 @@ extension NotesEngine {
     private static let cache = Mutex<NotesBackend?>(nil)
 
     static var fallback: NotesBackend {
-        userURL(stored: Prefs.llmURL).map { .custom(url: $0) } ?? .lmStudio(model: Prefs.llmModel)
+        if case .server(let id) = Prefs.notesWriter, let server = Prefs.notesServers.first(where: { $0.id == id }) {
+            return .custom(url: server.url)
+        }
+        return .lmStudio(model: Prefs.llmModel)
     }
+
+    /// What `discover` found last, for the writer list in Settings.
+    static var found: FoundServers? {
+        get { foundCache.withLock { $0 } }
+        set { foundCache.withLock { $0 = newValue } }
+    }
+    private static let foundCache = Mutex<FoundServers?>(nil)
 
     /// Looks for servers on this Mac, chooses, and remembers the choice.
     @discardableResult
     static func resolve() async -> NotesBackend {
-        let found = await discover()
-        let backend = choose(found, memory: ProcessInfo.processInfo.physicalMemory, preferredModel: Prefs.llmModel)
+        let f = await discover()
+        let backend = choose(f, memory: ProcessInfo.processInfo.physicalMemory, preferredModel: Prefs.llmModel)
+        found = f
         current = backend
         return backend
     }
 
-    /// Asks LM Studio and Ollama on this Mac, side by side, a second each,
-    /// and looks for built-in models on disk. Never anything beyond localhost.
+    /// Asks LM Studio and Ollama on this Mac and each server the user added,
+    /// side by side, a second or so each, and looks for built-in models on
+    /// disk. Beyond localhost, only the servers the user added.
     static func discover(lmStudioURL: String = lmStudioURL, ollamaURL: String = ollamaURL,
                          lmStudioInstalled: Bool = Summarizer.hasLMStudio,
                          builtIn: [BuiltInModel] = BuiltInModel.downloaded,
-                         userURL: String? = NotesEngine.userURL(stored: Prefs.llmURL),
+                         writer: NotesWriter = Prefs.notesWriter,
+                         servers: [NotesServer] = Prefs.notesServers,
                          llmModelStored: Bool = Prefs.llmModelStored) async -> FoundServers {
         async let lm: [LMStudioModel]? = isLocal(lmStudioURL) ? LMStudioModels.list(baseURL: lmStudioURL, timeout: 1) : nil
         async let ollama: [OllamaModel]? = ollamaTags(ollamaURL)
-        return FoundServers(userURL: userURL, lmStudioModels: await lm, lmStudioInstalled: lmStudioInstalled,
+        let listed = await withTaskGroup(of: (String, [String]?).self) { group in
+            for server in servers { group.addTask { (server.id, await serverModels(server.url)) } }
+            var listed: [String: [String]] = [:]
+            for await (id, models) in group { if let models { listed[id] = models } }
+            return listed
+        }
+        return FoundServers(writer: writer, servers: servers, serverModels: listed,
+                            lmStudioModels: await lm, lmStudioInstalled: lmStudioInstalled,
                             ollamaModels: await ollama, builtInDownloaded: builtIn, llmModelStored: llmModelStored)
     }
 }

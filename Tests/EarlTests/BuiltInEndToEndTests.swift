@@ -26,7 +26,7 @@ struct BuiltInEndToEndTests {
         let memory: UInt64 = 16 << 30
         // A Mac with no LM Studio or Ollama (nothing listens on port 9), the model on disk.
         let found = await NotesEngine.discover(lmStudioURL: "http://127.0.0.1:9", ollamaURL: "http://127.0.0.1:9",
-                                               lmStudioInstalled: false, userURL: nil)
+                                               lmStudioInstalled: false, servers: [])
         let backend = NotesEngine.choose(found, memory: memory, preferredModel: Prefs.defaultLLMModel)
         let model = BuiltInModel.forMemory(memory)
         #expect(backend == .builtIn(model: model))

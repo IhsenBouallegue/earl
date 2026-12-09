@@ -14,11 +14,91 @@ struct NotesEngineTests {
         return try! JSONDecoder().decode(LMStudioModel.self, from: Data(json.utf8))
     }
     let gb16: UInt64 = 16 << 30
-    var empty = FoundServers(userURL: nil, lmStudioModels: nil, lmStudioInstalled: false, ollamaModels: nil, builtInDownloaded: [])
+    var empty = FoundServers(lmStudioModels: nil, lmStudioInstalled: false, ollamaModels: nil, builtInDownloaded: [])
 
-    @Test func userURLAlwaysWins() {
-        var f = empty; f.userURL = "http://team-box:8080/v1"; f.lmStudioModels = [Self.lm("google/gemma-4-e4b", 5)]
+    @Test func aPickedServerWins() {
+        let server = NotesServer(id: "s1", name: "Team box", url: "http://team-box:8080/v1")
+        var f = empty; f.servers = [server]; f.writer = .server(id: "s1")
+        f.lmStudioModels = [Self.lm("google/gemma-4-e4b", 5)]
         #expect(NotesEngine.choose(f, memory: gb16, preferredModel: nil) == .custom(url: "http://team-box:8080/v1"))
+        // Running: the model it serves, or the one picked when it serves that too.
+        f.serverModels = ["s1": ["org/model-a", "org/model-b"]]
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: "google/gemma-4-e4b")
+                == .custom(url: "http://team-box:8080/v1", model: "org/model-a"))
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: "org/model-b")
+                == .custom(url: "http://team-box:8080/v1", model: "org/model-b"))
+    }
+
+    @Test func aServerAddedButNotPickedIsLeftAlone() {
+        var f = empty; f.servers = [NotesServer(id: "s1", name: "Team box", url: "http://team-box:8080/v1")]
+        f.serverModels = ["s1": ["org/model-a"]]; f.lmStudioModels = [Self.lm("google/gemma-4-e4b", 5)]
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: nil) == .lmStudio(model: "google/gemma-4-e4b"))
+    }
+
+    @Test func aRemovedServerMeansEarlChooses() {
+        var f = empty; f.writer = .server(id: "gone"); f.lmStudioModels = [Self.lm("google/gemma-4-e4b", 5)]
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: nil) == .lmStudio(model: "google/gemma-4-e4b"))
+    }
+
+    @Test func aPickedWriterIsFinalEvenWhenOff() {
+        let ollama = [OllamaModel(name: "qwen3:14b", size: 7_000_000_000)]
+        var f = empty; f.lmStudioModels = [Self.lm("google/gemma-4-e4b", 5)]; f.builtInDownloaded = [BuiltInModel.forMemory(gb16)]
+        // Ollama picked and off: Ollama, not LM Studio running beside it.
+        f.writer = .ollama
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: nil) == .ollama(model: ""))
+        f.ollamaModels = ollama
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: nil) == .ollama(model: "qwen3:14b"))
+        // LM Studio picked and off: LM Studio (Earl starts it), not Ollama.
+        f.writer = .lmStudio; f.lmStudioModels = nil
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: nil) == .lmStudio(model: NotesEngine.defaultLMStudioModel))
+        // Built in picked: built in, though LM Studio runs.
+        f.writer = .builtIn; f.lmStudioModels = [Self.lm("google/gemma-4-e4b", 5)]
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: nil) == .builtIn(model: BuiltInModel.forMemory(gb16)))
+        f.builtInDownloaded = []
+        #expect(NotesEngine.choose(f, memory: gb16, preferredModel: nil) == .none)
+    }
+
+    @Test func writerIsStoredAsText() {
+        for w: NotesWriter in [.automatic, .lmStudio, .ollama, .builtIn, .server(id: "A-1")] {
+            #expect(NotesWriter(rawValue: w.rawValue) == w)
+        }
+        #expect(NotesWriter(rawValue: "") == .automatic)
+        #expect(NotesWriter(rawValue: "something-new") == .automatic)
+    }
+
+    @Test func typedAddressesBecomeBaseURLs() {
+        #expect(NotesServer.baseURL(from: "localhost:8098") == "http://localhost:8098/v1")
+        #expect(NotesServer.baseURL(from: " http://localhost:8098/ ") == "http://localhost:8098/v1")
+        #expect(NotesServer.baseURL(from: "http://team-box.example.com:8080/v1") == "http://team-box.example.com:8080/v1")
+        #expect(NotesServer.baseURL(from: "https://llm.example.org/openai/v1") == "https://llm.example.org/openai/v1")
+        #expect(NotesServer.baseURL(from: "") == nil)
+        #expect(NotesServer.baseURL(from: "ftp://x") == nil)
+    }
+
+    @Test func theOldServerFieldBecomesAPickedServer() throws {
+        let suite = "earl-test-\(UUID().uuidString)"
+        let store = try #require(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        store.set("http://localhost:8098/v1", forKey: Prefs.Key.llmURL)
+        Prefs.migrateServerURL(store)
+        let servers = Prefs.decodeServers(store.string(forKey: Prefs.Key.notesServers))
+        #expect(servers.map(\.url) == ["http://localhost:8098/v1"])
+        #expect(servers.first?.name == "localhost:8098")
+        #expect(NotesWriter(rawValue: store.string(forKey: Prefs.Key.notesWriter) ?? "") == .server(id: servers[0].id))
+        // Once only: removing it later doesn't bring it back.
+        store.set("[]", forKey: Prefs.Key.notesServers)
+        Prefs.migrateServerURL(store)
+        #expect(Prefs.decodeServers(store.string(forKey: Prefs.Key.notesServers)).isEmpty)
+    }
+
+    @Test func theDefaultAddressAddsNothing() throws {
+        let suite = "earl-test-\(UUID().uuidString)"
+        let store = try #require(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        store.set(Prefs.defaultLLMURL, forKey: Prefs.Key.llmURL)
+        Prefs.migrateServerURL(store)
+        #expect(Prefs.decodeServers(store.string(forKey: Prefs.Key.notesServers)).isEmpty)
+        #expect(store.string(forKey: Prefs.Key.notesWriter) == nil)
     }
 
     @Test func lmStudioWithModelsIsUsed() {
@@ -151,7 +231,7 @@ struct NotesEngineTests {
     @Test func authorsSetupStaysOnLMStudioAndQwen() throws {
         struct List: Decodable { let models: [LMStudioModel] }
         let models = try JSONDecoder().decode(List.self, from: Data(Self.authorLMStudio.utf8)).models
-        let f = FoundServers(userURL: NotesEngine.userURL(stored: nil), lmStudioModels: models, lmStudioInstalled: true,
+        let f = FoundServers(lmStudioModels: models, lmStudioInstalled: true,
                              ollamaModels: nil, builtInDownloaded: [])
         let backend = NotesEngine.choose(f, memory: 103_079_215_104, preferredModel: "qwen/qwen3.8-27b")
         #expect(backend == .lmStudio(model: "qwen/qwen3.8-27b"))
@@ -177,6 +257,7 @@ struct NotesEngineTests {
     @Test func modelFollowsTheBackend() {
         #expect(NotesEngine.model(for: .ollama(model: "qwen3:4b"), fallback: "g") == "qwen3:4b")
         #expect(NotesEngine.model(for: .custom(url: "http://x/v1"), fallback: "g") == "g")
+        #expect(NotesEngine.model(for: .custom(url: "http://x/v1", model: "served"), fallback: "g") == "served")
         #expect(NotesEngine.model(for: .none, fallback: "g") == "g")
     }
 
@@ -197,7 +278,7 @@ struct NotesEngineTests {
         let clock = ContinuousClock()
         let start = clock.now
         let f = await NotesEngine.discover(lmStudioURL: "http://127.0.0.1:9", ollamaURL: "http://127.0.0.1:9",
-                                           lmStudioInstalled: false, builtIn: [], userURL: nil)
+                                           lmStudioInstalled: false, builtIn: [], servers: [])
         #expect(f.lmStudioModels == nil && f.ollamaModels == nil)
         #expect(clock.now - start < .seconds(2.5)) // 1 s timeouts, side by side
     }
@@ -225,14 +306,14 @@ struct NotesEngineTests {
     static let live = ProcessInfo.processInfo.environment["EARL_LIVE_NOTES"] == "1"
 
     @Test(.enabled(if: live)) func liveLMStudioIsFoundFirst() async {
-        let f = await NotesEngine.discover(userURL: nil)
+        let f = await NotesEngine.discover(servers: [])
         #expect(NotesEngine.choose(f, memory: ProcessInfo.processInfo.physicalMemory, preferredModel: "qwen/qwen3.8-27b")
                 == .lmStudio(model: "qwen/qwen3.8-27b"))
     }
 
     @Test(.enabled(if: live)) func liveOllamaIsFoundWithoutLMStudio() async {
         // LM Studio "away": its probe on a closed port, and not installed.
-        let f = await NotesEngine.discover(lmStudioURL: "http://127.0.0.1:9", lmStudioInstalled: false, builtIn: [], userURL: nil)
+        let f = await NotesEngine.discover(lmStudioURL: "http://127.0.0.1:9", lmStudioInstalled: false, builtIn: [], servers: [])
         #expect(f.lmStudioModels == nil)
         #expect(f.ollamaModels?.isEmpty == false)
         let backend = NotesEngine.choose(f, memory: ProcessInfo.processInfo.physicalMemory, preferredModel: nil)

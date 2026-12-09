@@ -51,7 +51,7 @@ package struct SpeakerNameGuesser {
         let prepared = await summarizer.prepare(transcriptChars: transcriptChars, onEvent: nil)
         let context: Int?
         if let prepared { context = prepared.context } else {
-            context = await Summarizer.modelInfo(baseURL: summarizer.baseURL, id: summarizer.model)?.loadedContextLength
+            context = await Summarizer.modelInfo(baseURL: summarizer.baseURL, id: summarizer.model)?.servedContext
         }
         // ~3 characters per token, with room for the answer (and reasoning, if on).
         let limit = max(6000, ((context ?? 4096) - (reasoning ? 6000 : 2500)) * 3)

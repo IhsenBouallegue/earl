@@ -31,6 +31,8 @@ final class Engine: ObservableObject {
 
     /// D-3: what writes the notes: LM Studio, Ollama, the built-in engine, the user's server, or nothing yet.
     @Published private(set) var notesBackend: NotesBackend = NotesEngine.current
+    /// What Earl found last on each writer, for the writer list in Settings.
+    @Published private(set) var found: FoundServers?
     @Published private(set) var server = Summarizer.ServerStatus(reachable: false, isLMStudio: false, models: [])
     @Published private(set) var checkedServer = false
     @Published private(set) var startingServer = false
@@ -89,6 +91,28 @@ final class Engine: ObservableObject {
     /// D-3: a choice made elsewhere (processing a meeting resolves again), shown at once.
     func adopt(_ backend: NotesBackend) {
         if backend != notesBackend { notesBackend = backend }
+        if let f = NotesEngine.found, f != found { found = f }
+    }
+
+    /// Picks the note writer in Settings; it shows, and runs, at once.
+    func pick(_ writer: NotesWriter) async {
+        Prefs.notesWriter = writer
+        await refreshNotesBackend()
+        server = await serverStatus()
+    }
+
+    /// Adds a server to the writer list and picks it.
+    func addServer(_ server: NotesServer) async {
+        Prefs.notesServers = Prefs.notesServers + [server]
+        await pick(.server(id: server.id))
+    }
+
+    /// Takes a server off the list; Earl chooses again if it was the one picked.
+    func removeServer(_ id: String) async {
+        Prefs.notesServers = Prefs.notesServers.filter { $0.id != id }
+        if Prefs.notesWriter == .server(id: id) { Prefs.notesWriter = .automatic }
+        await refreshNotesBackend()
+        server = await serverStatus()
     }
 
     func refreshLocal(meetings: [Meeting]? = nil) {
@@ -133,8 +157,16 @@ final class Engine: ObservableObject {
 
     /// U-0: a healthy, fixed setup for UI snapshots, without probing this Mac.
     func showDemo(whisperModels: [String: Int64], server: Summarizer.ServerStatus, meetings: [Meeting],
-                  notesBackend: NotesBackend = .lmStudio(model: "google/gemma-4-e4b"), builtIn: [String: Int64] = [:]) {
+                  notesBackend: NotesBackend = .lmStudio(model: "google/gemma-4-e4b"), builtIn: [String: Int64] = [:],
+                  found: FoundServers? = nil) {
         self.notesBackend = notesBackend
+        // The writer list: LM Studio running, Ollama off, and any server added (running).
+        let servers = Prefs.notesServers
+        self.found = found ?? FoundServers(
+            writer: Prefs.notesWriter, servers: servers,
+            serverModels: Dictionary(uniqueKeysWithValues: servers.map { ($0.id, ["org/served-model"]) }),
+            lmStudioModels: notesBackend.isLMStudio ? [LMStudioModel(type: "llm", key: "google/gemma-4-e4b")] : nil,
+            lmStudioInstalled: true, ollamaModels: nil, builtInDownloaded: [])
         builtInInstalled = builtIn
         NotesEngine.current = notesBackend
         microphone = .granted

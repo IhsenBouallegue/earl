@@ -118,7 +118,6 @@ struct NotesModelList: View {
     /// D-3: the model in use (Ollama's or the recommended one can differ from the setting).
     var active: String?
     @AppStorage(Prefs.Key.llmModel, store: Prefs.defaults) private var llmModel = Prefs.defaultLLMModel
-    @AppStorage(Prefs.Key.llmURL, store: Prefs.defaults) private var llmURL = Prefs.defaultLLMURL
     @State private var details: [String: LMStudioModel] = [:]
     @State private var recommended: String?
 
@@ -128,7 +127,7 @@ struct NotesModelList: View {
             ForEach(models) { row($0, speed: speeds[$0.id]) }
         }
         .task(id: models.map(\.id).joined() + models.map { $0.state ?? "" }.joined()) {
-            let list = await LMStudioModels.list(baseURL: llmURL) ?? []
+            let list = await LMStudioModels.list(baseURL: NotesEngine.lmStudioURL) ?? []
             details = Dictionary(list.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
             recommended = ModelAdvice.recommended(list)
         }
@@ -138,8 +137,10 @@ struct NotesModelList: View {
         let selected = (active ?? llmModel) == model.id
         let info = details[model.id]
         let size = info.map(ModelAdvice.sizeText) ?? model.quantization
-        let context = (info?.loadedContext ?? model.loadedContextLength).map { "\($0 / 1024)k context" }
-        let facts = [speed?.text ?? "Speed untested", model.isLoaded ? context ?? "loaded" : nil].compactMap { $0 }
+        let context = (info?.loadedContext ?? model.servedContext).map { "\($0 / 1024)k context" }
+        // LM Studio says what's loaded; other servers run what they list.
+        let running = model.isLoaded || model.state == nil
+        let facts = [speed?.text ?? "Speed untested", running ? context ?? (model.isLoaded ? "loaded" : nil) : nil].compactMap { $0 }
         return ModelTile(name: model.id.split(separator: "/").last.map(String.init) ?? model.id,
                          note: facts.joined(separator: " · "),
                          size: size ?? "", installed: true, selected: selected,
@@ -157,7 +158,6 @@ struct NotesOptions: View {
     @AppStorage(Prefs.Key.notesLanguage, store: Prefs.defaults) private var notesLanguage = NotesLanguage.automatic
     @AppStorage(Prefs.Key.nameModel, store: Prefs.defaults) private var nameModel = ""
     @AppStorage(Prefs.Key.llmModel, store: Prefs.defaults) private var llmModel = Prefs.defaultLLMModel
-    @AppStorage(Prefs.Key.llmURL, store: Prefs.defaults) private var llmURL = Prefs.defaultLLMURL
     @State private var thinking = false
     private var model: String { active ?? llmModel }
     @State private var canThink = false
@@ -182,7 +182,7 @@ struct NotesOptions: View {
         }
         .task(id: model) {
             thinking = Prefs.notesThinking(model)
-            canThink = await LMStudioModels.model(baseURL: llmURL, id: model)?.reasons ?? false
+            canThink = await LMStudioModels.model(baseURL: NotesEngine.lmStudioURL, id: model)?.reasons ?? false
         }
     }
 }

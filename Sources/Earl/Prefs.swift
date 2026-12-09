@@ -15,6 +15,10 @@ enum Prefs {
         static let summariesEnabled = "summariesEnabled"
         static let llmURL = "llmURL"
         static let llmModel = "llmModel"
+        /// The note writer picked in Settings (NotesWriter.rawValue).
+        static let notesWriter = "notesWriter"
+        /// The servers added to the writer list, as JSON.
+        static let notesServers = "notesServers"
     }
 
     // U-0: demo mode keeps everything under a throwaway home folder.
@@ -75,6 +79,40 @@ enum Prefs {
     static var summariesEnabled: Bool { d.bool(forKey: Key.summariesEnabled) }
     static var llmURL: String { d.string(forKey: Key.llmURL) ?? defaultLLMURL }
     static var llmModel: String { d.string(forKey: Key.llmModel) ?? defaultLLMModel }
+    /// The note writer picked in Settings; Earl chooses while it's `.automatic`.
+    static var notesWriter: NotesWriter {
+        get { NotesWriter(rawValue: d.string(forKey: Key.notesWriter) ?? "") }
+        set { d.set(newValue.rawValue, forKey: Key.notesWriter) }
+    }
+
+    /// The servers added to the writer list.
+    static var notesServers: [NotesServer] {
+        get { decodeServers(d.string(forKey: Key.notesServers)) }
+        set { d.set(encodeServers(newValue), forKey: Key.notesServers) }
+    }
+
+    static func decodeServers(_ json: String?) -> [NotesServer] {
+        guard let json else { return [] }
+        return (try? JSONDecoder().decode([NotesServer].self, from: Data(json.utf8))) ?? []
+    }
+
+    static func encodeServers(_ servers: [NotesServer]) -> String {
+        (try? JSONEncoder().encode(servers)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+
+    /// Once: the address typed in the old "Use another server" field becomes
+    /// the first server in the list, and stays the writer, as it was.
+    static func migrateServerURL(_ store: UserDefaults = defaults) {
+        guard store.object(forKey: Key.notesServers) == nil else { return }
+        var servers: [NotesServer] = []
+        if let url = NotesEngine.userURL(stored: store.string(forKey: Key.llmURL)) {
+            let server = NotesServer(name: NotesEngine.hostAndPort(url), url: url)
+            servers.append(server)
+            store.set(NotesWriter.server(id: server.id).rawValue, forKey: Key.notesWriter)
+        }
+        store.set(encodeServers(servers), forKey: Key.notesServers)
+    }
+
     /// D-3: a notes model was picked (stored), not just the registered default.
     static var llmModelStored: Bool {
         d.persistentDomain(forName: Sandbox.domain)?[Key.llmModel] != nil

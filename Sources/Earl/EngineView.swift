@@ -39,7 +39,6 @@ private struct SettingsPage: View {
     private var parakeet: ModelSlot { downloads.slot(FluidModel.parakeet) }
     @AppStorage(Prefs.Key.language, store: Prefs.defaults) private var language = Prefs.defaultLanguage
     @AppStorage(Prefs.Key.summariesEnabled, store: Prefs.defaults) private var summariesEnabled = true
-    @AppStorage(Prefs.Key.llmURL, store: Prefs.defaults) private var llmURL = Prefs.defaultLLMURL
     @AppStorage(Prefs.Key.llmModel, store: Prefs.defaults) private var llmModel = Prefs.defaultLLMModel
     @AppStorage(Prefs.Key.callStartAction, store: Prefs.defaults) private var startAction = CallDetectionMachine.StartAction.ask
     @AppStorage(Prefs.Key.callEndAction, store: Prefs.defaults) private var endAction = CallDetectionMachine.EndAction.ask
@@ -58,7 +57,6 @@ private struct SettingsPage: View {
 
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @State private var checkAutomatically = Updates.shared.automaticallyChecks
-    @State private var showOtherServer = false
     @State private var copiedDiagnostics = false
 
     @State private var open: SettingsCapability? = DemoMode.settingsOpen
@@ -279,7 +277,7 @@ private struct SettingsPage: View {
         case .builtIn: engine.server.reachable ? "Built in · running" : "Built in · starts when needed"
         case .lmStudio: engine.server.reachable ? "LM Studio · running" : "LM Studio · starts when needed"
         case .ollama: engine.server.reachable ? "Ollama · running" : "Ollama · off"
-        case .custom(let url): URL(string: url)?.host ?? url
+        case .custom(let url, _): NotesEngine.hostAndPort(url)
         }
     }
 
@@ -657,7 +655,10 @@ private struct SettingsPage: View {
         // D-3: Earl picks the note writer by what's on this Mac.
         let backend = engine.notesBackend
         return VStack(alignment: .leading, spacing: 20) {
-            OptionRow(label: "Writer") { serverStatus(backend) }
+            OptionGroup(title: "Writer", note: "Automatic uses what runs on this Mac. Any other pick is final: if it's off, notes stop and say so.") {
+                NotesWriterList()
+            }
+            if backend.isLMStudio { OptionRow(label: "LM Studio") { lmStudioButtons } }
 
             if backend == .none || backend.isBuiltIn {
                 ModelTiles {
@@ -685,33 +686,8 @@ private struct SettingsPage: View {
             }
 
             if backend != .none { testArea }
-
-            DisclosureGroup(isExpanded: $showOtherServer) {
-                VStack(alignment: .leading, spacing: 12) {
-                    OptionRow(label: "Server address") {
-                        TextField("Server address", text: $llmURL).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
-                    }
-                    OptionRow(label: "Model ID") {
-                        TextField("Model ID", text: $llmModel).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
-                    }
-                    Text("Any OpenAI-compatible server. Leave \(Prefs.defaultLLMURL) for LM Studio or Ollama on this Mac.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Paper.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .controlSize(.large)
-                .padding(.top, 10)
-            } label: {
-                Text("Use another server").font(.system(size: 15, weight: .medium))
-            }
-            .task(id: llmURL) {
-                // Typing a URL: look again once the typing pauses.
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled else { return }
-                await state.refreshEngine()
-            }
-            .onChange(of: llmModel) { Task { await state.refreshEngine() } } // the pick shows at once
         }
+        .onChange(of: llmModel) { Task { await state.refreshEngine() } } // the pick shows at once
     }
 
     /// This Mac's tier first, then any other built-in note writer on disk (so it can go).
@@ -720,36 +696,20 @@ private struct SettingsPage: View {
         return [mine] + BuiltInModel.known.filter { $0 != mine && engine.builtInInstalled[$0.file] != nil }
     }
 
-    /// Which program writes the notes, whether it runs, and what can be done, side by side.
+    /// LM Studio off: start it now rather than with the next meeting, or open it.
     @ViewBuilder
-    private func serverStatus(_ backend: NotesBackend) -> some View {
-        switch backend {
-        case .none:
-            StatusLabel(kind: .attention, text: "None yet. Download one below.")
-        case .builtIn:
-            StatusLabel(kind: engine.server.reachable ? .ok : .idle,
-                        text: engine.server.reachable ? "Built in, running" : "Built in, starts when needed")
-        case .custom(let url):
-            StatusLabel(kind: engine.server.reachable ? .ok : .attention,
-                        text: engine.server.reachable ? "Your server, running" : "Can't reach \(url)")
-        case .ollama:
-            StatusLabel(kind: engine.server.reachable ? .ok : .idle,
-                        text: engine.server.reachable ? "Ollama, running" : "Ollama, off")
-        case .lmStudio:
-            StatusLabel(kind: engine.server.reachable ? .ok : .idle,
-                        text: engine.server.reachable ? "LM Studio, running" : "LM Studio, starts when needed")
-            if !engine.server.reachable && Summarizer.hasLMStudio {
-                Button(engine.startingServer ? "Starting…" : "Start Now") {
-                    Task { await engine.startServer() }
-                }
-                .buttonStyle(.paperSecondary)
-                .disabled(engine.startingServer)
-            }
-            Button("Open LM Studio") {
-                NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/LM Studio.app"))
+    private var lmStudioButtons: some View {
+        if !engine.server.reachable && Summarizer.hasLMStudio {
+            Button(engine.startingServer ? "Starting…" : "Start Now") {
+                Task { await engine.startServer() }
             }
             .buttonStyle(.paperSecondary)
+            .disabled(engine.startingServer)
         }
+        Button("Open LM Studio") {
+            NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/LM Studio.app"))
+        }
+        .buttonStyle(.paperSecondary)
     }
 
     private var testArea: some View {

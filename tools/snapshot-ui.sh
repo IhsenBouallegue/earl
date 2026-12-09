@@ -35,6 +35,7 @@ Screens:
   engine-none         D-3: the same with nothing to write notes yet (the
                       built-in note writer offered for download)
   engine-builtin      D-3: the built-in note writer downloaded and in use
+  engine-server       The notes tile open with a server added and picked
   engine-builtin-downloading
                       D-3: the built-in note writer downloading
   empty               The Meetings window with no meetings

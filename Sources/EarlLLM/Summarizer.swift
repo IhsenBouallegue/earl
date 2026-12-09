@@ -12,19 +12,28 @@ package struct LLMModel: Identifiable, Hashable, Decodable {
     package var state: String?
     package var maxContextLength: Int?
     package var loadedContextLength: Int?
+    /// What other servers report: `max_model_len` (vLLM and its kin) and
+    /// `context_length` (llama-swap, OpenRouter-style lists).
+    package var maxModelLen: Int?
+    package var contextLength: Int?
     package var compatibilityType: String?
 
     package var isLoaded: Bool { state == "loaded" }
+    /// The context the server runs the model with: LM Studio's loaded context,
+    /// else what any other server says it serves. nil when it doesn't say.
+    package var servedContext: Int? { loadedContextLength ?? maxModelLen ?? contextLength }
     package var isEmbedding: Bool { type == "embeddings" || id.contains("embed") }
 
     package enum CodingKeys: String, CodingKey {
         case id, type, publisher, arch, quantization, state
         case maxContextLength = "max_context_length"
         case loadedContextLength = "loaded_context_length"
+        case maxModelLen = "max_model_len"
+        case contextLength = "context_length"
         case compatibilityType = "compatibility_type"
     }
 
-    package init(id: String, type: String? = nil, publisher: String? = nil, arch: String? = nil, quantization: String? = nil, state: String? = nil, maxContextLength: Int? = nil, loadedContextLength: Int? = nil, compatibilityType: String? = nil) {
+    package init(id: String, type: String? = nil, publisher: String? = nil, arch: String? = nil, quantization: String? = nil, state: String? = nil, maxContextLength: Int? = nil, loadedContextLength: Int? = nil, maxModelLen: Int? = nil, contextLength: Int? = nil, compatibilityType: String? = nil) {
         self.id = id
         self.type = type
         self.publisher = publisher
@@ -33,6 +42,8 @@ package struct LLMModel: Identifiable, Hashable, Decodable {
         self.state = state
         self.maxContextLength = maxContextLength
         self.loadedContextLength = loadedContextLength
+        self.maxModelLen = maxModelLen
+        self.contextLength = contextLength
         self.compatibilityType = compatibilityType
     }
 }
@@ -157,10 +168,10 @@ package struct Summarizer {
         } else {
             // Not LM Studio: fit the transcript into what the server reports.
             let info = await Self.modelInfo(baseURL: baseURL, id: model)
-            if let info, !info.isLoaded {
+            if let info, info.state != nil, !info.isLoaded {
                 await onEvent(.status("LM Studio is loading \(model)…"))
             }
-            contextTokens = info?.loadedContextLength ?? 4096
+            contextTokens = info?.servedContext ?? 4096
             reserve = 2500
         }
         // ~3 characters per token keeps us on the safe side.
@@ -361,15 +372,25 @@ package struct Summarizer {
         do {
             return try await request(server)
         } catch let error as URLError where error.code == .cannotConnectToHost || error.code == .networkConnectionLost {
-            // LM Studio's server is usually off; try starting it once.
-            await onEvent?(.status("Starting LM Studio's server…"))
-            if await Self.startLMStudioServer() {
-                return try await request(server)
+            // The writer picked is the one that writes: only LM Studio's own
+            // server is started here, never LM Studio in place of another.
+            if case .lmStudio = backend {
+                await onEvent?(.status("Starting LM Studio's server…"))
+                if await Self.startLMStudioServer() { return try await request(server) }
             }
-            throw PipelineError.message("""
-                Can't reach the local AI server at \(baseURL). Open LM Studio and start the server \
-                (Developer tab → Start Server), or run: lms server start
-                """)
+            throw PipelineError.message(Self.unreachable(backend, baseURL: baseURL))
+        }
+    }
+
+    /// Why a writer that's off can't write, and what to do about it.
+    package static func unreachable(_ backend: NotesBackend, baseURL: String) -> String {
+        switch backend {
+        case .lmStudio:
+            "LM Studio isn't running. Open LM Studio and start its server (Developer → Start Server), or pick another writer in Settings → Notes."
+        case .ollama:
+            "Ollama isn't running. Open Ollama, or pick another writer in Settings → Notes."
+        default:
+            "Can't reach \(NotesEngine.hostAndPort(baseURL)). Start that server, or pick another writer in Settings → Notes."
         }
     }
 
